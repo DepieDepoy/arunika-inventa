@@ -76,7 +76,8 @@
             <form method="GET" class="d-flex flex-wrap gap-2 mb-3">
                 <input type="hidden" name="tab" value="members">
                 <input type="text" name="q" value="{{ $q }}" class="form-control form-control-sm" style="max-width:260px" placeholder="{{ __('Cari nama, NIK, jabatan') }}">
-                <select name="filter" class="form-select form-select-sm" style="max-width:240px">
+                <div style="width:260px;max-width:100%">
+                <select name="filter" class="form-select form-select-sm js-search-local">
                     <option value="">{{ __('Semua karyawan') }}</option>
                     <option value="no_level" @selected($filter === 'no_level')>{{ __('Belum ada level') }}</option>
                     <option value="no_department" @selected($filter === 'no_department')>{{ __('Belum ada departemen') }}</option>
@@ -85,6 +86,7 @@
                         <option value="{{ $d->id }}" @selected($filter === (string) $d->id)>{{ __('Departemen') }}: {{ $d->name }}</option>
                     @endforeach
                 </select>
+                </div>
                 <button class="btn btn-sm btn-primary"><i class="bi bi-search"></i></button>
             </form>
 
@@ -105,7 +107,7 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary js-edit-member"
                                         data-action="{{ route('organization.members.update', $m->id) }}"
                                         data-name="{{ $m->name }}" data-title="{{ $m->job_title }}"
-                                        data-level="{{ $m->job_level_id }}" data-department="{{ $m->department_id }}" data-superior="{{ $m->superior_id }}" data-id="{{ $m->id }}">
+                                        data-level="{{ $m->job_level_id }}" data-department="{{ $m->department_id }}" data-superior="{{ $m->superior_id }}" data-superior-name="{{ $m->superior?->name }}" data-id="{{ $m->id }}">
                                     <i class="bi bi-pencil-square"></i>
                                 </button>
                             </td>
@@ -131,24 +133,22 @@
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">{{ __('Level') }}</label>
-                            <select name="job_level_id" class="form-select">
+                            <select name="job_level_id" class="form-select js-search-local">
                                 <option value="">—</option>
                                 @foreach($levelsDesc as $l)<option value="{{ $l->id }}">{{ $l->name }}</option>@endforeach
                             </select>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">{{ __('Departemen') }}</label>
-                            <select name="department_id" class="form-select">
+                            <select name="department_id" class="form-select js-search-local">
                                 <option value="">—</option>
                                 @foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach
                             </select>
                         </div>
                         <div>
                             <label class="form-label small fw-bold">{{ __('Atasan langsung') }}</label>
-                            <select name="superior_id" class="form-select">
-                                <option value="">—</option>
-                                @foreach($userOptions as $u)<option value="{{ $u->id }}">{{ $u->name }}{{ $u->job_title ? ' · ' . $u->job_title : '' }}</option>@endforeach
-                            </select>
+                            <select name="superior_id" class="form-select js-user-search"></select>
+                            <div class="og-muted mt-1">{{ __('Ketik nama, NIK, atau jabatan. Karyawan ini dan bawahannya tidak ditampilkan.') }}</div>
                         </div>
                     </div>
                     <div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ __('Batal') }}</button><button class="btn btn-primary">{{ __('Simpan') }}</button></div>
@@ -216,6 +216,17 @@
 
     {{-- ===================== DEPARTEMEN ===================== --}}
     @if($tab === 'departments')
+        @php
+            // Untuk pilihan induk: departemen itu sendiri & semua sub-departemennya disembunyikan.
+            $childrenOf = $departments->groupBy('parent_id');
+            $descendants = function ($id) use (&$descendants, $childrenOf) {
+                $ids = [$id];
+                foreach ($childrenOf->get($id, collect()) as $child) {
+                    $ids = array_merge($ids, $descendants($child->id));
+                }
+                return $ids;
+            };
+        @endphp
         <div class="row g-4">
             <div class="col-lg-8">
                 <div class="og-card">
@@ -232,7 +243,9 @@
                                     <td class="text-end text-nowrap">
                                         <button type="button" class="btn btn-sm btn-outline-primary js-edit-dept"
                                                 data-action="{{ route('organization.departments.update', $d->id) }}"
-                                                data-name="{{ $d->name }}" data-code="{{ $d->code }}" data-parent="{{ $d->parent_id }}" data-head="{{ $d->head_user_id }}"><i class="bi bi-pencil-square"></i></button>
+                                                data-name="{{ $d->name }}" data-code="{{ $d->code }}" data-parent="{{ $d->parent_id }}"
+                                                data-head="{{ $d->head_user_id }}" data-head-name="{{ $d->head?->name }}"
+                                                data-exclude="{{ json_encode($descendants($d->id)) }}"><i class="bi bi-pencil-square"></i></button>
                                         <form method="POST" action="{{ route('organization.departments.destroy', $d->id) }}" class="d-inline" onsubmit="return confirm(@js(__('Hapus departemen ini?')))">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button></form>
                                     </td>
                                 </tr>
@@ -254,10 +267,11 @@
                     </div>
                     <div class="mb-2"><label class="form-label small fw-bold">{{ __('Induk (opsional)') }}</label>
                         <div class="og-muted mb-1">{{ __('Isi bila ini bagian / sub-departemen, mis. HSE di bawah HR & GA. Hanya pengelompokan; atasan tetap diatur per karyawan.') }}</div>
-                        <select name="parent_id" class="form-select"><option value="">—</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                        <select name="parent_id" class="form-select js-search-local" id="deptParent"
+                                data-options="{{ json_encode($departments->map(fn ($d) => ['id' => $d->id, 'text' => $d->name])->values()) }}"><option value="">—</option></select>
                     </div>
                     <div class="mb-3"><label class="form-label small fw-bold">{{ __('Kepala departemen') }}</label>
-                        <select name="head_user_id" class="form-select"><option value="">—</option>@foreach($userOptions as $u)<option value="{{ $u->id }}">{{ $u->name }}</option>@endforeach</select>
+                        <select name="head_user_id" class="form-select js-user-search"></select>
                         <div class="og-muted mt-1">{{ __('Menerima approval bila karyawan di departemen ini belum punya atasan.') }}</div>
                     </div>
                     <div class="d-flex gap-2">
@@ -317,13 +331,11 @@
                     <div class="og-card p-3 p-md-4">
                         <h6 class="fw-bold mb-1">{{ __('Pratinjau rantai approval') }}</h6>
                         <div class="og-muted mb-2">{{ __('Pilih karyawan untuk melihat siapa yang akan menyetujui pengajuannya.') }}</div>
-                        <form method="GET" class="d-flex gap-2 mb-3">
+                        <form method="GET" class="mb-3" id="previewForm">
                             <input type="hidden" name="tab" value="rules">
-                            <select name="preview_user" class="form-select form-select-sm">
-                                <option value="">—</option>
-                                @foreach($userOptions as $u)<option value="{{ $u->id }}" @selected($previewUser && $previewUser->id === $u->id)>{{ $u->name }}{{ $u->job_title ? ' · ' . $u->job_title : '' }}</option>@endforeach
+                            <select name="preview_user" class="form-select form-select-sm js-user-search" data-autosubmit="1">
+                                @if($previewUser)<option value="{{ $previewUser->id }}" selected>{{ $previewUser->name }}{{ $previewUser->job_title ? ' · ' . $previewUser->job_title : '' }}</option>@endif
                             </select>
-                            <button class="btn btn-sm btn-primary text-nowrap">{{ __('Lihat') }}</button>
                         </form>
                         @if($previewUser)
                             @if(!$disposalSteps)
@@ -433,6 +445,19 @@
 @endsection
 
 @push('scripts')
+<link href="{{ asset('assets/vendor/select2/select2.min.css') }}" rel="stylesheet">
+<style>
+    .select2-container .select2-selection--single { height: 38px; border: 1px solid #d9dee3; border-radius: 8px; }
+    .select2-container .select2-selection--single .select2-selection__rendered { line-height: 36px; padding-left: 12px; }
+    .select2-container .select2-selection--single .select2-selection__arrow { height: 36px; }
+    .form-select-sm + .select2-container .select2-selection--single { height: 31px; }
+    .form-select-sm + .select2-container .select2-selection--single .select2-selection__rendered { line-height: 29px; font-size: .85rem; }
+    .form-select-sm + .select2-container .select2-selection--single .select2-selection__arrow { height: 29px; }
+    .select2-dropdown { border-color: #d9dee3; border-radius: 8px; overflow: hidden; }
+    .select2-results__option { padding: 7px 12px; font-size: .86rem; }
+    .select2-container--open { z-index: 2000; }
+</style>
+<script src="{{ asset('assets/vendor/select2/select2.min.js') }}"></script>
 <script src="{{ asset('assets/vendor/sortable/Sortable.min.js') }}"></script>
 <script>
 (function () {
@@ -468,20 +493,67 @@
         });
     }
 
+    // ---------- Pilihan dengan pencarian (autocomplete) ----------
+    var $ = window.jQuery;
+    var hasSelect2 = !!($ && $.fn && $.fn.select2);
+    var searchUrl = @json(route('organization.users.search'));
+    var lang = {
+        noResults: function () { return @json(__('Tidak ditemukan')); },
+        searching: function () { return @json(__('Mencari…')); },
+        loadingMore: function () { return @json(__('Memuat…')); },
+        inputTooShort: function () { return @json(__('Ketik untuk mencari')); }
+    };
+    var parentOf = function (el) { var m = el.closest('.modal'); return m ? $(m) : $(document.body); };
+
+    // Pilihan daftar pendek (level, departemen, filter): cari di daftar yang ada.
+    var initLocal = function (el) {
+        if (!hasSelect2) return;
+        $(el).select2({ width: '100%', dropdownParent: parentOf(el), language: lang });
+    };
+    // Pilihan karyawan: cari ke server (aman untuk ribuan karyawan).
+    var initUser = function (el, exclude) {
+        if (!hasSelect2) return;
+        if ($(el).data('select2')) $(el).select2('destroy');
+        $(el).select2({
+            width: '100%', allowClear: true, placeholder: @json(__('Ketik nama, NIK, atau jabatan')),
+            dropdownParent: parentOf(el), language: lang,
+            ajax: {
+                url: searchUrl, dataType: 'json', delay: 250, cache: false,
+                data: function (p) { return { q: p.term || '', page: p.page || 1, exclude: exclude || '' }; },
+                processResults: function (d) { return d; }
+            }
+        });
+    };
+    var setUser = function (el, id, text) {
+        $(el).empty();
+        if (id) $(el).append(new Option(text || ('#' + id), id, true, true));
+        $(el).trigger('change');
+    };
+
+    document.querySelectorAll('.js-search-local').forEach(function (el) { if (el.id !== 'deptParent') initLocal(el); });
+    document.querySelectorAll('.js-user-search').forEach(function (el) {
+        initUser(el, '');
+        if (el.dataset.autosubmit && hasSelect2) {
+            $(el).on('select2:select select2:clear', function () { el.form.submit(); });
+        }
+    });
+
     // Ubah data karyawan
     var modalEl = document.getElementById('memberModal');
     if (modalEl) {
         var form = document.getElementById('memberForm');
         var modal = new bootstrap.Modal(modalEl);
+        var supSel = form.querySelector('[name=superior_id]');
         document.querySelectorAll('.js-edit-member').forEach(function (b) {
             b.addEventListener('click', function () {
                 form.action = b.dataset.action;
                 document.getElementById('memberName').textContent = b.dataset.name;
-                form.job_title.value = b.dataset.title || '';
-                form.job_level_id.value = b.dataset.level || '';
-                form.department_id.value = b.dataset.department || '';
-                form.superior_id.value = b.dataset.superior || '';
-                Array.prototype.forEach.call(form.superior_id.options, function (o) { o.disabled = o.value === b.dataset.id; });
+                form.querySelector('[name=job_title]').value = b.dataset.title || '';
+                $(form.querySelector('[name=job_level_id]')).val(b.dataset.level || '').trigger('change');
+                $(form.querySelector('[name=department_id]')).val(b.dataset.department || '').trigger('change');
+                // Karyawan ini & bawahannya tidak muncul di pilihan atasan.
+                initUser(supSel, b.dataset.id);
+                setUser(supSel, b.dataset.superior, b.dataset.superiorName);
                 modal.show();
             });
         });
@@ -492,13 +564,28 @@
     if (deptForm) {
         var title = document.getElementById('deptTitle');
         var reset = document.getElementById('deptReset');
+        var parentSel = document.getElementById('deptParent');
+        var headSel = deptForm.querySelector('[name=head_user_id]');
+        var allDepts = JSON.parse(parentSel.dataset.options || '[]');
+        // Pilihan induk tanpa departemen itu sendiri & sub-departemennya.
+        var fillParents = function (exclude, selected) {
+            if (hasSelect2 && $(parentSel).data('select2')) $(parentSel).select2('destroy');
+            parentSel.innerHTML = '';
+            parentSel.appendChild(new Option('—', ''));
+            allDepts.forEach(function (d) {
+                if (exclude.indexOf(d.id) === -1) parentSel.appendChild(new Option(d.text, d.id, false, String(d.id) === String(selected || '')));
+            });
+            initLocal(parentSel);
+        };
+        fillParents([], '');
+
         document.querySelectorAll('.js-edit-dept').forEach(function (b) {
             b.addEventListener('click', function () {
                 deptForm.action = b.dataset.action;
                 deptForm.querySelector('[name=name]').value = b.dataset.name || '';
-                deptForm.code.value = b.dataset.code || '';
-                deptForm.parent_id.value = b.dataset.parent || '';
-                deptForm.head_user_id.value = b.dataset.head || '';
+                deptForm.querySelector('[name=code]').value = b.dataset.code || '';
+                fillParents(JSON.parse(b.dataset.exclude || '[]'), b.dataset.parent);
+                setUser(headSel, b.dataset.head, b.dataset.headName);
                 title.textContent = title.dataset.edit;
                 reset.classList.remove('d-none');
                 deptForm.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -507,6 +594,8 @@
         reset.addEventListener('click', function () {
             deptForm.reset();
             deptForm.action = deptForm.dataset.store;
+            fillParents([], '');
+            setUser(headSel, '', '');
             title.textContent = title.dataset.add;
             reset.classList.add('d-none');
         });

@@ -28,6 +28,28 @@ class PlanFeatures
         ],
     ];
 
+    /** Teks singkat untuk kartu paket (landing & halaman Langganan), diterjemahkan lewat __(). */
+    public const PUBLIC_LABELS = [
+        self::ORG_STRUCTURE => 'Struktur organisasi: departemen, level jabatan & atasan',
+        self::APPROVAL_CHAIN => 'Approval berjenjang mengikuti atasan',
+    ];
+
+    /**
+     * Label fitur premium sebuah paket, urut sesuai katalog.
+     *
+     * @return array<int, string>
+     */
+    public static function labels(?array $features): array
+    {
+        $features = (array) $features;
+
+        return array_values(array_map(
+            fn ($code) => __(self::PUBLIC_LABELS[$code]),
+            array_filter(array_keys(self::PUBLIC_LABELS), fn ($code) => in_array($code, $features, true)
+                && ($code !== self::APPROVAL_CHAIN || in_array(self::ORG_STRUCTURE, $features, true)))
+        ));
+    }
+
     /** @var array<int, array<int, string>> */
     protected static array $cache = [];
 

@@ -44,10 +44,7 @@ class OrganizationController extends Controller
         $levels = JobLevel::query()->where('company_id', $companyId)->withCount('users')->orderBy('rank')->get();
         $departments = Department::query()->where('company_id', $companyId)
             ->with(['head:id,name', 'parent:id,name'])->withCount('users')->orderBy('name')->get();
-        $userOptions = User::query()->where('company_id', $companyId)->where('status', 1)
-            ->orderBy('name')->get(['id', 'name', 'nik', 'job_title']);
-
-        $data = compact('tab', 'company', 'levels', 'departments', 'userOptions');
+        $data = compact('tab', 'company', 'levels', 'departments');
         $data['chainOn'] = PlanFeatures::has($companyId, PlanFeatures::APPROVAL_CHAIN);
         $data['templates'] = JobLevel::TEMPLATES;
 
@@ -341,6 +338,58 @@ class OrganizationController extends Controller
         ])->save();
 
         return back()->with('success', __('Data :p1 disimpan.', ['p1' => $member->name]));
+    }
+
+    /**
+     * Pencarian karyawan untuk pilihan autocomplete (select2).
+     * `exclude` = id karyawan yang sedang diedit: dirinya & seluruh bawahannya tidak ditampilkan
+     * (tidak boleh menjadi atasannya sendiri).
+     */
+    public function searchUsers(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $companyId = $this->companyId();
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $page = max(1, (int) $request->query('page', 1));
+        $exclude = (int) $request->query('exclude', 0);
+
+        $hidden = [];
+        if ($exclude) {
+            // Kumpulkan bawahan langsung & tidak langsung.
+            $children = User::query()->where('company_id', $companyId)->whereNotNull('superior_id')
+                ->pluck('superior_id', 'id')->groupBy(fn ($sup) => (int) $sup, true)->map(fn ($c) => $c->keys()->all());
+            $stack = [$exclude];
+            while ($stack && count($hidden) < 100000) {
+                $id = array_pop($stack);
+                if (isset($hidden[$id])) {
+                    continue;
+                }
+                $hidden[$id] = true;
+                foreach ($children[$id] ?? [] as $child) {
+                    $stack[] = (int) $child;
+                }
+            }
+        }
+
+        $perPage = 20;
+        $rows = User::query()->where('company_id', $companyId)->where('status', 1)
+            ->with('jobLevel:id,name')
+            ->when($hidden, fn ($query) => $query->whereNotIn('id', array_keys($hidden)))
+            ->when($q !== '', function ($query) use ($q) {
+                $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
+                $query->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('nik', 'like', $like)->orWhere('job_title', 'like', $like));
+            })
+            ->orderBy('name')
+            ->offset(($page - 1) * $perPage)
+            ->limit($perPage + 1)
+            ->get(['id', 'name', 'nik', 'job_title', 'job_level_id']);
+
+        return response()->json([
+            'results' => $rows->take($perPage)->map(fn (User $u) => [
+                'id' => $u->id,
+                'text' => $u->name . ($u->job_title ? ' · ' . $u->job_title : '') . ($u->jobLevel ? ' (' . $u->jobLevel->name . ')' : '') . ($u->nik ? ' — ' . $u->nik : ''),
+            ])->values(),
+            'pagination' => ['more' => $rows->count() > $perPage],
+        ]);
     }
 
     /*

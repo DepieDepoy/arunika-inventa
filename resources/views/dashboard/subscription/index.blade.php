@@ -1020,6 +1020,13 @@
                                                     <i class="bi bi-check-circle-fill"></i>
                                                     <span>{{ __('Maintenance Management') }}</span>
                                                 </div>
+
+                                                @foreach(\App\Support\PlanFeatures::labels($plan->features) as $premium)
+                                                    <div class="plan-feature">
+                                                        <i class="bi bi-stars text-warning"></i>
+                                                        <span class="fw-semibold">{{ $premium }}</span>
+                                                    </div>
+                                                @endforeach
                                             </div>
 
                                             <div class="mt-auto">

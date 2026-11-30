@@ -1749,5 +1749,12 @@
     "Singkatan untuk laporan / kecocokan dengan HRIS.": "Short code for reports / matching with HRIS.",
     "Isi bila ini bagian / sub-departemen, mis. HSE di bawah HR & GA. Hanya pengelompokan; atasan tetap diatur per karyawan.": "Fill in if this is a section / sub-department, e.g. HSE under HR & GA. Grouping only; superiors are still set per employee.",
     "Urutan gagal disimpan": "Order could not be saved",
-    "Daftar level berubah. Muat ulang halaman lalu coba lagi.": "The level list has changed. Reload the page and try again."
+    "Daftar level berubah. Muat ulang halaman lalu coba lagi.": "The level list has changed. Reload the page and try again.",
+    "Ketik nama, NIK, atau jabatan. Karyawan ini dan bawahannya tidak ditampilkan.": "Type a name, employee ID or title. This employee and their subordinates are not listed.",
+    "Ketik nama, NIK, atau jabatan": "Type a name, employee ID or title",
+    "Mencari…": "Searching…",
+    "Memuat…": "Loading…",
+    "Ketik untuk mencari": "Type to search",
+    "Struktur organisasi: departemen, level jabatan & atasan": "Organization structure: departments, job levels & superiors",
+    "Approval berjenjang mengikuti atasan": "Multi-level approval along the reporting line"
 }

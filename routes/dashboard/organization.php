@@ -15,6 +15,7 @@ Route::prefix('dashboard/organization')
     ->group(function () {
         Route::get('/', [OrganizationController::class, 'index'])->name('index');
         Route::get('/import/template', [OrganizationController::class, 'template'])->name('import.template');
+        Route::get('/users/search', [OrganizationController::class, 'searchUsers'])->name('users.search');
 
         Route::middleware('subscription.active')->group(function () {
             Route::post('/levels', [OrganizationController::class, 'storeLevel'])->name('levels.store');

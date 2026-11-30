@@ -327,6 +327,16 @@ class ApprovalChainTest extends TestCase
         // Pratinjau rantai.
         $this->actingAs($admin)->get(route('organization.index', ['tab' => 'rules', 'preview_user' => $staf->id]))->assertOk()->assertSee($mgr->name);
 
+        // Autocomplete atasan: karyawan itu sendiri & bawahannya tidak ditampilkan.
+        $ids = collect($this->actingAs($admin)->getJson(route('organization.users.search', ['exclude' => $mgr->id]))->assertOk()->json('results'))->pluck('id');
+        $this->assertFalse($ids->contains($mgr->id));
+        $this->assertFalse($ids->contains($staf->id)); // bawahan Manager
+        $this->assertTrue($ids->contains($admin->id));
+        $this->assertCount(1, $this->actingAs($admin)->getJson(route('organization.users.search', ['q' => $staf->nik]))->json('results'));
+
+        // Kartu paket menampilkan fitur premium.
+        $this->get(route('landing'))->assertOk()->assertSee('Approval berjenjang mengikuti atasan');
+
         // Karyawan biasa tidak punya akses.
         $this->actingAs($staf)->get(route('organization.index'))->assertRedirect();
     }
