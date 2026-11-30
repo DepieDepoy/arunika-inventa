@@ -161,7 +161,27 @@ class AuthController extends Controller
         $admin->forceFill(['last_login_at' => now(), 'last_login_ip' => $request->ip()])->save();
         BackofficeAudit::log('login', 'Login backoffice' . (TwoFactor::mustChallenge($admin) ? ' (verifikasi 2 langkah)' : ''), admin: $admin);
 
-        return redirect()->intended(route('backoffice.home'));
+        return redirect()->to($this->intendedPage($request));
+    }
+
+    /**
+     * Halaman tujuan setelah login: kembali ke halaman backoffice yang tadi dibuka.
+     * Bukan ke unduhan (export Excel -> browser tetap di halaman login) dan bukan ke
+     * halaman dashboard pelanggan (url.intended dipakai bersama guard pelanggan).
+     */
+    private function intendedPage(Request $request): string
+    {
+        $home = route('backoffice.home');
+        $intended = (string) $request->session()->pull('url.intended', '');
+        $base = rtrim(url(config('backoffice.path', 'backoffice')), '/') . '/';
+
+        if ($intended === '' || !str_starts_with($intended, $base)) {
+            return $home;
+        }
+
+        $path = (string) parse_url($intended, PHP_URL_PATH);
+
+        return preg_match('#/(export|invoice)(/|$)|/login(/|$)#', $path) ? $home : $intended;
     }
 
     public function logout(Request $request): RedirectResponse
