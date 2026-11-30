@@ -243,6 +243,43 @@
 
             @csrf
 
+            {{-- Approval aset (hanya tampil bila perusahaan mengaktifkannya / mencatat dari permintaan) --}}
+            @if($fromRequest)
+                <input type="hidden" name="asset_request_id" value="{{ $fromRequest->id }}">
+                <div class="alert alert-primary d-flex gap-3 align-items-start">
+                    <i class="bi bi-clipboard-check fs-4"></i>
+                    <div>
+                        <div class="fw-bold">{{ __('Mencatat dari permintaan :p1', ['p1' => $fromRequest->request_no]) }}</div>
+                        <div class="small">{{ $fromRequest->quantity }} × {{ $fromRequest->item_name }} · {{ __('sisa :p1 unit belum dicatat', ['p1' => $fromRequest->remainingQuantity()]) }}. {{ __('Satu kali simpan = satu unit aset.') }}</div>
+                    </div>
+                </div>
+            @elseif($assetApprovalOn)
+                <div class="card asset-section border-warning">
+                    <div class="card-body">
+                        <div class="fw-bold mb-1"><i class="bi bi-shield-exclamation me-1 text-warning"></i>{{ __('Approval aset aktif') }}</div>
+                        <div class="small text-muted mb-3">
+                            {{ __('Aset baru biasanya diajukan lewat Permintaan Aset.') }}
+                            @if($directMax !== null){{ __('Aset dengan harga sampai Rp:p1 boleh langsung dicatat.', ['p1' => number_format((float) $directMax, 0, ',', '.')]) }}@endif
+                            @if($canDirect){{ __('Anda punya hak input langsung: pilih alasannya (wajib bila di atas batas). Penyetuju akan diberi tahu.') }}@endif
+                            <a href="{{ route('asset-requests.create') }}">{{ __('Buat Permintaan Aset') }}</a>
+                        </div>
+                        @if($canDirect)
+                            <div class="row g-2">
+                                <div class="col-md-5">
+                                    <select name="entry_reason" class="form-select">
+                                        <option value="">{{ __('Alasan input langsung…') }}</option>
+                                        @foreach($directReasons as $k => $label)<option value="{{ $k }}">{{ __($label) }}</option>@endforeach
+                                    </select>
+                                </div>
+                                <div class="col-md-7">
+                                    <input type="text" name="entry_note" class="form-control" maxlength="300" placeholder="{{ __('Keterangan (mis. aset lama gudang B, BA audit no. 12)') }}">
+                                </div>
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
 
             <!-- ================================================= -->
             <!-- 1. ASSET INFORMATION -->
@@ -293,6 +330,7 @@
                                 id="asset_name"
                                 class="form-control"
                                 placeholder="{{ __('Enter asset name') }}"
+                                value="{{ $fromRequest?->item_name }}"
                                 required
                             >
 
@@ -327,6 +365,7 @@
                                     <option
                                         value="{{ $category->id }}"
                                         data-name="{{ $category->category_name }}"
+                                        @selected($fromRequest && (int) $fromRequest->category_id === (int) $category->id)
                                     >
                                         {{ $category->category_name }}
                                     </option>
@@ -644,6 +683,7 @@
                                     class="form-control"
                                     min="0"
                                     placeholder="0"
+                                    value="{{ $fromRequest && (float) $fromRequest->estimated_price > 0 ? (int) $fromRequest->estimated_price : '' }}"
                                     required
                                 >
 
@@ -2874,7 +2914,7 @@ $(document).ready(function () {
                                 function () {
 
                                     window.location.href =
-                                        "{{ route('assets.index') }}";
+                                        "{{ $fromRequest ? route('asset-requests.index') : route('assets.index') }}";
 
                                 }
                             );

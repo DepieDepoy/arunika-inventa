@@ -127,12 +127,36 @@ class AssetController extends Controller
         // Cabang awal (form lokasi mengikuti cabang ini).
         $defaultBranchId = \App\Support\BranchAccess::defaultBranchId((int) $companyId);
 
+        // Approval aset (opsional): catat dari permintaan yang sudah disetujui, atau input langsung + alasan.
+        $company = \App\Models\Company::query()->find($companyId);
+        $assetApprovalOn = (bool) $company?->requiresAssetApproval();
+        $fromRequest = request()->filled('request')
+            ? \App\Models\AssetRequest::query()->where('company_id', $companyId)->find((int) request('request'))
+            : null;
+        $fromRequest = $fromRequest && $fromRequest->isOpenForFulfillment() ? $fromRequest : null;
+        $canDirect = Auth::user()->hasPermission('asset.create_direct');
+        $directMax = $company?->asset_direct_max_price;
+
+        // Tanpa hak input langsung & tanpa batas nilai: arahkan ke Permintaan Aset.
+        if ($assetApprovalOn && !$fromRequest && !$canDirect && $directMax === null) {
+            return Auth::user()->hasPermission('asset.request')
+                ? redirect()->route('asset-requests.create')->with('info', __('Perusahaan Anda mewajibkan aset baru diajukan dulu. Silakan buat Permintaan Aset.'))
+                : redirect()->route('asset-requests.index')->with('error', __('Perusahaan Anda mewajibkan aset baru diajukan dulu. Silakan buat Permintaan Aset.'));
+        }
+
+        $directReasons = \App\Services\Asset\AssetRequestService::DIRECT_REASONS;
+
         return view('dashboard.asset.create', compact(
             'categories',
             'subCategories',
             'vendors',
             'branches',
-            'defaultBranchId'
+            'defaultBranchId',
+            'assetApprovalOn',
+            'fromRequest',
+            'canDirect',
+            'directMax',
+            'directReasons'
         ));
     }
 
@@ -662,6 +686,11 @@ class AssetController extends Controller
                     'max:10240',
                     'mimes:pdf,jpg,jpeg,png'
                 ],
+
+                // Approval aset (opsional per perusahaan).
+                'asset_request_id' => ['nullable', 'integer'],
+                'entry_reason' => ['nullable', 'string', 'max:20'],
+                'entry_note' => ['nullable', 'string', 'max:300'],
             ],
             [
                 'asset_name.required' =>
@@ -751,6 +780,40 @@ class AssetController extends Controller
                 'message' => __('Validasi gagal.'),
                 'errors' => $validator->errors()
             ], 422);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | APPROVAL ASET (bila diaktifkan perusahaan)
+        |--------------------------------------------------------------------------
+        | OFF = perilaku lama. ON = aset dari permintaan yang disetujui, di bawah
+        | batas nilai, atau input langsung oleh pemilik hak dengan alasan.
+        */
+
+        $assetRequests = app(\App\Services\Asset\AssetRequestService::class);
+        $entry = $assetRequests->entryPolicy(
+            Auth::user(),
+            (float) $request->input('purchase_price', 0),
+            $request->filled('asset_request_id') ? (int) $request->input('asset_request_id') : null,
+            $request->input('entry_reason')
+        );
+
+        if (!$entry['allowed']) {
+            return response()->json([
+                'success' => false,
+                'message' => $entry['message'],
+                'errors' => ['asset_request' => [$entry['message']]],
+            ], 422);
+        }
+
+        $entryNote = null;
+        if ($entry['source'] === 'direct') {
+            $entryNote = \Illuminate\Support\Str::limit(
+                \App\Services\Asset\AssetRequestService::DIRECT_REASONS[$request->input('entry_reason')]
+                . ($request->filled('entry_note') ? ': ' . trim((string) $request->input('entry_note')) : ''),
+                490,
+                ''
+            );
         }
 
 
@@ -1367,6 +1430,15 @@ class AssetController extends Controller
 
                 'qr_generated_at' =>
                     now(),
+
+                'asset_request_id' =>
+                    $entry['request']?->id,
+
+                'entry_source' =>
+                    $entry['source'],
+
+                'entry_note' =>
+                    $entryNote,
             ]);
 
 
@@ -1612,6 +1684,8 @@ class AssetController extends Controller
 
 
             DB::commit();
+
+            $assetRequests->recordEntry($asset, Auth::user(), $entry);
 
             $asset->load([
                 'photos',

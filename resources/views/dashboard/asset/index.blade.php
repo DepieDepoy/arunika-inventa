@@ -121,8 +121,18 @@
                         @if(auth()->user()->hasPermission('asset.print_qr'))
                             <button type="button" class="al-tbtn" id="btnPrintQr" title="{{ __('Centang aset di tabel, lalu cetak') }}"><i class="bi bi-qr-code"></i> {{ __('Cetak QR') }}</button>
                         @endif
-                        @if(auth()->user()->hasPermission('asset.create'))
+                        @php
+                            $aiCompany = auth()->user()->company;
+                            $aiApproval = (bool) $aiCompany?->requiresAssetApproval();
+                            $aiDirect = auth()->user()->hasPermission('asset.create_direct') || $aiCompany?->asset_direct_max_price !== null;
+                        @endphp
+                        @if($aiApproval && auth()->user()->hasPermission('asset.request'))
+                            <a href="{{ route('asset-requests.index') }}" class="al-tbtn"><i class="bi bi-cart-plus"></i> {{ __('Permintaan Aset') }}</a>
+                        @endif
+                        @if(auth()->user()->hasPermission('asset.create') && (!$aiApproval || $aiDirect))
                             <a href="{{ route('assets.create') }}" class="al-tbtn al-tbtn-primary"><i class="bi bi-plus-lg"></i> {{ __('Tambah Aset') }}</a>
+                        @elseif($aiApproval && auth()->user()->hasPermission('asset.request'))
+                            <a href="{{ route('asset-requests.create') }}" class="al-tbtn al-tbtn-primary"><i class="bi bi-send"></i> {{ __('Ajukan Aset') }}</a>
                         @endif
                     </div>
                 </div>

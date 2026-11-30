@@ -57,7 +57,27 @@ class ApprovalController extends Controller
             ->get()
             ->groupBy('approvable_id');
 
+        // Permintaan aset.
+        $assetRequestType = (new \App\Models\AssetRequest())->getMorphClass();
+        $assetRequestIds = $steps->where('approvable_type', $assetRequestType)->pluck('approvable_id');
+        $assetRequests = \App\Models\AssetRequest::query()
+            ->where('company_id', $user->company_id)
+            ->whereIn('id', $assetRequestIds)
+            ->with(['requester:id,name,job_title', 'category:id,category_name', 'branch:id,branch_name'])
+            ->get()
+            ->keyBy('id');
+        $assetRequestSteps = ApprovalStep::query()
+            ->where('approvable_type', $assetRequestType)
+            ->whereIn('approvable_id', $assetRequestIds)
+            ->with('approver:id,name')
+            ->orderBy('step_no')
+            ->get()
+            ->groupBy('approvable_id');
+
         return view('dashboard.approval.index', [
+            'assetRequestType' => $assetRequestType,
+            'assetRequests' => $assetRequests,
+            'assetRequestSteps' => $assetRequestSteps,
             'tab' => $tab,
             'steps' => $steps,
             'requests' => $requests,

@@ -293,21 +293,23 @@
             </div>
         @else
             <div class="row g-4">
-                <div class="col-lg-7">
+                <div class="col-lg-7 d-grid gap-4">
+                    @foreach($processes as $processKey => [$processLabel, $switchLabel])
                     <form method="POST" action="{{ route('organization.rules.update') }}" class="og-card p-3 p-md-4">
                         @csrf
-                        <h6 class="fw-bold mb-1">{{ __('Penghapusan aset') }}</h6>
+                        <input type="hidden" name="process" value="{{ $processKey }}">
+                        <h6 class="fw-bold mb-1">{{ __($processLabel) }}</h6>
                         <div class="og-muted mb-3">
                             {{ __('Tiap tahap disetujui oleh atasan pertama di rantai pengaju yang levelnya minimal sesuai syarat. Level yang lebih rendah dilewati; bila rantai habis, dikirim ke level tertinggi.') }}
-                            @unless($company->requiresDisposalApproval())
-                                <div class="text-warning fw-semibold mt-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ __('Saklar "Penghapusan aset wajib disetujui" di Profil Perusahaan masih OFF, jadi aturan ini belum dipakai.') }}</div>
+                            @unless($switches[$processKey])
+                                <div class="text-warning fw-semibold mt-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ __('Saklar ":p1" di Profil Perusahaan masih OFF, jadi aturan ini belum dipakai.', ['p1' => __($switchLabel)]) }}</div>
                             @endunless
                         </div>
                         @if($levels->isEmpty())
                             <div class="alert alert-warning mb-0">{{ __('Buat level jabatan terlebih dahulu.') }}</div>
                         @else
-                            <div id="stepList" class="d-grid gap-2">
-                                @foreach(($disposalSteps ?: [null]) as $i => $levelId)
+                            <div class="d-grid gap-2 js-step-list">
+                                @foreach(($flowSteps[$processKey] ?: [null]) as $i => $levelId)
                                     <div class="og-step js-step">
                                         <span class="num">{{ __('Tahap') }} <span class="js-no">{{ $i + 1 }}</span></span>
                                         <span class="og-muted">{{ __('minimal level') }}</span>
@@ -320,19 +322,25 @@
                                 @endforeach
                             </div>
                             <div class="d-flex flex-wrap gap-2 mt-3">
-                                <button type="button" class="btn btn-sm btn-outline-primary" id="addStep"><i class="bi bi-plus-lg me-1"></i>{{ __('Tambah tahap') }}</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary js-add-step"><i class="bi bi-plus-lg me-1"></i>{{ __('Tambah tahap') }}</button>
                                 <button class="btn btn-sm btn-primary ms-auto">{{ __('Simpan aturan') }}</button>
                             </div>
                             <div class="og-muted mt-2">{{ __('Kosongkan semua tahap untuk mematikan approval berjenjang (kembali ke approval biasa berdasarkan hak akses).') }}</div>
                         @endif
                     </form>
+                    @endforeach
                 </div>
                 <div class="col-lg-5">
                     <div class="og-card p-3 p-md-4">
                         <h6 class="fw-bold mb-1">{{ __('Pratinjau rantai approval') }}</h6>
                         <div class="og-muted mb-2">{{ __('Pilih karyawan untuk melihat siapa yang akan menyetujui pengajuannya.') }}</div>
-                        <form method="GET" class="mb-3" id="previewForm">
+                        <form method="GET" class="mb-3 d-grid gap-2" id="previewForm">
                             <input type="hidden" name="tab" value="rules">
+                            <select name="preview_process" class="form-select form-select-sm" onchange="this.form.submit()">
+                                @foreach($processes as $processKey => [$processLabel])
+                                    <option value="{{ $processKey }}" @selected($previewProcess === $processKey)>{{ __($processLabel) }}</option>
+                                @endforeach
+                            </select>
                             <select name="preview_user" class="form-select form-select-sm js-user-search" data-autosubmit="1">
                                 @if($previewUser)<option value="{{ $previewUser->id }}" selected>{{ $previewUser->name }}{{ $previewUser->job_title ? ' · ' . $previewUser->job_title : '' }}</option>@endif
                             </select>
@@ -601,15 +609,16 @@
         });
     }
 
-    // Tahap approval
-    var list = document.getElementById('stepList');
-    if (list) {
-        var max = {{ \App\Http\Controllers\Dashboard\OrganizationController::MAX_STEPS }};
+    // Tahap approval (satu daftar per proses)
+    var max = {{ \App\Http\Controllers\Dashboard\OrganizationController::MAX_STEPS }};
+    document.querySelectorAll('.js-step-list').forEach(function (list) {
+        var form = list.closest('form');
+        var addBtn = form.querySelector('.js-add-step');
         var renumber = function () {
-            list.querySelectorAll('.js-step').forEach(function (s, i) { s.querySelector('.js-no').textContent = i + 1; });
-            document.getElementById('addStep').disabled = list.children.length >= max;
+            list.querySelectorAll('.js-step').forEach(function (st, i) { st.querySelector('.js-no').textContent = i + 1; });
+            addBtn.disabled = list.children.length >= max;
         };
-        document.getElementById('addStep').addEventListener('click', function () {
+        addBtn.addEventListener('click', function () {
             if (list.children.length >= max) return;
             var clone = list.lastElementChild.cloneNode(true);
             clone.querySelector('select').value = '';
@@ -624,7 +633,7 @@
             renumber();
         });
         renumber();
-    }
+    });
 })();
 </script>
 @endpush

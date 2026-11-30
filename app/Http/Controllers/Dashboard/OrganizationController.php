@@ -31,6 +31,12 @@ class OrganizationController extends Controller
     public const TABS = ['members', 'levels', 'departments', 'rules', 'import'];
     public const MAX_STEPS = 5;
 
+    /** Proses yang bisa memakai approval berjenjang (kunci di companies.approval_flows). */
+    public const PROCESSES = [
+        'disposal' => ['Penghapusan aset', 'Penghapusan aset wajib disetujui'],
+        'asset_request' => ['Permintaan aset', 'Aset baru wajib diajukan & disetujui'],
+    ];
+
     public function __construct(protected ApprovalChain $chain, protected OrganizationImport $import)
     {
     }
@@ -77,7 +83,12 @@ class OrganizationController extends Controller
         }
 
         if ($tab === 'rules') {
-            $data['disposalSteps'] = $company->approvalSteps('disposal');
+            $data['processes'] = self::PROCESSES;
+            $data['flowSteps'] = collect(array_keys(self::PROCESSES))->mapWithKeys(fn ($p) => [$p => $company->approvalSteps($p)])->all();
+            $data['switches'] = ['disposal' => $company->requiresDisposalApproval(), 'asset_request' => $company->requiresAssetApproval()];
+            $previewProcess = array_key_exists((string) $request->query('preview_process'), self::PROCESSES) ? (string) $request->query('preview_process') : 'disposal';
+            $data['previewProcess'] = $previewProcess;
+            $data['disposalSteps'] = $data['flowSteps'][$previewProcess];
             $previewId = (int) $request->query('preview_user', 0);
             $data['previewUser'] = $previewId ? User::query()->where('company_id', $companyId)->with('jobLevel', 'superior')->find($previewId) : null;
             $data['previewChain'] = $data['previewUser'] && $data['disposalSteps']
@@ -407,10 +418,12 @@ class OrganizationController extends Controller
         }
 
         $data = $request->validate([
+            'process' => ['nullable', Rule::in(array_keys(self::PROCESSES))],
             'disposal_steps' => ['nullable', 'array', 'max:' . self::MAX_STEPS],
             'disposal_steps.*' => ['nullable', 'integer', Rule::exists('job_levels', 'id')->where('company_id', $companyId)],
         ]);
 
+        $process = $data['process'] ?? 'disposal';
         $steps = array_values(array_filter(array_map('intval', (array) ($data['disposal_steps'] ?? []))));
 
         // Tahap berikutnya tidak boleh lebih rendah dari tahap sebelumnya.
@@ -423,13 +436,13 @@ class OrganizationController extends Controller
 
         $company = Company::query()->findOrFail($companyId);
         $flows = (array) $company->approval_flows;
-        $flows['disposal'] = ['steps' => $steps];
+        $flows[$process] = ['steps' => $steps];
         $company->approval_flows = $flows;
         $company->save();
 
         return $this->back('rules', $steps
             ? __('Aturan approval disimpan.')
-            : __('Approval berjenjang dimatikan; penghapusan kembali memakai approval biasa.'));
+            : __('Approval berjenjang dimatikan untuk proses ini; kembali memakai approval biasa.'));
     }
 
     /*

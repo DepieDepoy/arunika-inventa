@@ -105,6 +105,53 @@
                             {{ $step->status === 'approved' ? __('Anda setujui :p1', ['p1' => $step->decided_at->translatedFormat('d M Y H:i')]) : __('Anda tolak :p1', ['p1' => $step->decided_at->translatedFormat('d M Y H:i')]) }}
                         </div>
                     @endif
+                @elseif($step->approvable_type === $assetRequestType && ($ar = $assetRequests[$step->approvable_id] ?? null))
+                    @php
+                        $arChain = $assetRequestSteps[$ar->id] ?? collect();
+                    @endphp
+                    <div class="ap-kind">{{ __('Permintaan aset') }} · {{ __('Tahap :p1 dari :p2', ['p1' => $step->step_no, 'p2' => $arChain->count()]) }}</div>
+                    <div class="d-flex flex-wrap gap-2 align-items-center mt-1">
+                        <b>{{ $ar->request_no }}</b>
+                        @if($ar->document_path)<a href="{{ asset('storage/' . $ar->document_path) }}" target="_blank" class="small"><i class="bi bi-paperclip"></i> {{ __('Lampiran') }}</a>@endif
+                    </div>
+                    <div class="mt-1 fw-semibold">{{ $ar->quantity }} × {{ $ar->item_name }}</div>
+                    <div class="text-muted small mt-1">{{ __('Diajukan :p1 oleh :p2', ['p1' => $ar->created_at?->translatedFormat('d M Y H:i'), 'p2' => ($ar->requester?->name ?? '—') . ($ar->requester?->job_title ? ' (' . $ar->requester->job_title . ')' : '')]) }}</div>
+
+                    <div class="ap-grid">
+                        <div><small>{{ __('Kategori') }}</small><b>{{ $ar->category?->category_name ?? '—' }}</b></div>
+                        <div><small>{{ __('Perkiraan total') }}</small><b>{{ $rp($ar->totalEstimate()) }}</b></div>
+                        <div><small>{{ __('Cabang / lokasi') }}</small><b>{{ $ar->branch?->branch_name ?? '—' }}{{ $ar->location ? ' · ' . $ar->location : '' }}</b></div>
+                        <div><small>{{ __('Dibutuhkan') }}</small><b>{{ $ar->needed_by?->translatedFormat('d M Y') ?? '—' }}</b></div>
+                    </div>
+
+                    <div class="ap-steps">
+                        @foreach($arChain as $st)
+                            <span class="ap-step {{ $st->status }} {{ (int) $st->id === (int) $step->id ? 'me' : '' }}" title="{{ $st->note }}"><b>{{ __('Tahap :p1', ['p1' => $st->step_no]) }}</b> · {{ $st->approver?->name ?? '—' }}@if($st->approver_level) <span class="opacity-75">({{ $st->approver_level }})</span>@endif</span>
+                            @if(!$loop->last)<i class="bi bi-chevron-right text-muted small"></i>@endif
+                        @endforeach
+                    </div>
+
+                    <div class="small mt-2"><span class="text-muted">{{ __('Alasan:') }}</span> {{ $ar->reason }}</div>
+                    @if($step->note)<div class="small mt-1"><span class="text-muted">{{ __('Catatan keputusan:') }}</span> {{ $step->note }}</div>@endif
+
+                    @if($step->status === 'pending' && $ar->isPending())
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <form method="POST" action="{{ route('asset-requests.approve', $ar->id) }}" class="d-flex gap-2 flex-wrap">
+                                @csrf
+                                <input type="text" name="decision_note" class="form-control form-control-sm" style="width:220px" maxlength="500" placeholder="{{ __('Catatan (opsional)') }}">
+                                <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>{{ $arChain->contains(fn ($s) => $s->status === 'waiting') ? __('Setujui & teruskan') : __('Setujui') }}</button>
+                            </form>
+                            <form method="POST" action="{{ route('asset-requests.reject', $ar->id) }}" class="d-flex gap-2 flex-wrap">
+                                @csrf
+                                <input type="text" name="decision_note" class="form-control form-control-sm" style="width:220px" maxlength="500" minlength="5" required placeholder="{{ __('Alasan penolakan') }}">
+                                <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg me-1"></i>{{ __('Tolak') }}</button>
+                            </form>
+                        </div>
+                    @elseif($step->decided_at)
+                        <div class="small mt-2 {{ $step->status === 'approved' ? 'text-success' : 'text-danger' }}">
+                            {{ $step->status === 'approved' ? __('Anda setujui :p1', ['p1' => $step->decided_at->translatedFormat('d M Y H:i')]) : __('Anda tolak :p1', ['p1' => $step->decided_at->translatedFormat('d M Y H:i')]) }}
+                        </div>
+                    @endif
                 @else
                     <div class="text-muted small">{{ __('Pengajuan tidak ditemukan.') }}</div>
                 @endif

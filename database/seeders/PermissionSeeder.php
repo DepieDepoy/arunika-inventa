@@ -94,6 +94,27 @@ class PermissionSeeder extends Seeder
                 'action'          => 'dispose_approve',
                 'description'     => 'Menyetujui / menolak pengajuan penghapusan aset (bila approval diaktifkan)',
             ],
+            [
+                'permission_name' => 'Request Asset',
+                'permission_code' => 'asset.request',
+                'module'          => 'asset',
+                'action'          => 'request',
+                'description'     => 'Mengajukan permintaan aset baru (bila approval aset diaktifkan)',
+            ],
+            [
+                'permission_name' => 'Approve Asset Request',
+                'permission_code' => 'asset.request_approve',
+                'module'          => 'asset',
+                'action'          => 'request_approve',
+                'description'     => 'Menyetujui / menolak permintaan aset',
+            ],
+            [
+                'permission_name' => 'Create Asset Directly',
+                'permission_code' => 'asset.create_direct',
+                'module'          => 'asset',
+                'action'          => 'create_direct',
+                'description'     => 'Menambah aset langsung tanpa persetujuan walau approval aset aktif (alasan wajib)',
+            ],
 
 
             // =====================================================

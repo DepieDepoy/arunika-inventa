@@ -91,6 +91,21 @@
                                 <label class="form-check-label" for="cpDisposalApproval">{{ __('Penghapusan aset wajib disetujui') }}</label>
                             </div>
                             <div class="cp-help mt-1">{{ __('Bila aktif, penghapusan aset (rusak, hilang, dijual, dihibahkan) diajukan dulu dan baru berlaku setelah disetujui pengguna yang punya hak "Menyetujui penghapusan aset" (Administrator otomatis punya). Pengaju tidak bisa menyetujui pengajuannya sendiri, jadi minimal perlu 2 orang. Perubahan pengaturan ini tercatat di Audit Trail.') }}</div>
+
+                            <div class="form-check form-switch mt-3">
+                                <input class="form-check-input" type="checkbox" role="switch" name="asset_requires_approval" value="1" id="cpAssetApproval" @checked(old('asset_requires_approval', $company->asset_requires_approval))>
+                                <label class="form-check-label" for="cpAssetApproval">{{ __('Aset baru wajib diajukan & disetujui') }}</label>
+                            </div>
+                            <div class="cp-help mt-1">{{ __('Bila aktif, aset baru diajukan lewat menu Permintaan Aset dan baru dicatat setelah disetujui. Pengguna dengan hak "Input aset langsung" (Administrator otomatis punya) tetap bisa menambah aset langsung dengan alasan wajib; tercatat dan penyetuju diberi tahu. Import Excel tetap bisa dipakai untuk aset lama.') }}</div>
+                            <div class="row g-2 align-items-center mt-1">
+                                <div class="col-sm-7"><label class="form-label small mb-0" for="cpAssetMax">{{ __('Aset dengan harga sampai nilai ini boleh langsung dicatat (opsional)') }}</label></div>
+                                <div class="col-sm-5">
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text">Rp</span>
+                                        <input type="number" min="0" step="1" class="form-control" id="cpAssetMax" name="asset_direct_max_price" value="{{ old('asset_direct_max_price', $company->asset_direct_max_price !== null ? (int) $company->asset_direct_max_price : '') }}" placeholder="{{ __('kosong = semua wajib diajukan') }}">
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         <div class="d-flex justify-content-end mt-4">

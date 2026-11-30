@@ -43,7 +43,15 @@ class Company extends Model
     protected $casts = [
         'disposal_requires_approval' => 'boolean',
         'approval_flows' => 'array',
+        'asset_requires_approval' => 'boolean',
+        'asset_direct_max_price' => 'decimal:2',
     ];
+
+    /** Aset baru harus diajukan lewat Permintaan Aset (diatur admin di Profil Perusahaan). */
+    public function requiresAssetApproval(): bool
+    {
+        return (bool) $this->asset_requires_approval;
+    }
 
     /**
      * ID level minimal per tahap untuk proses tertentu (mis. 'disposal').

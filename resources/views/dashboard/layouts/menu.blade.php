@@ -449,13 +449,15 @@
                     auth()->user()->hasPermission('asset.import') ||
                     auth()->user()->hasPermission('asset.dispose') ||
                     auth()->user()->hasPermission('asset.dispose_approve') ||
+                    auth()->user()->hasPermission('asset.request') ||
+                    auth()->user()->hasPermission('asset.request_approve') ||
                     auth()->user()->hasPermission('asset.my') ||
                     auth()->user()->hasPermission('asset_audit.view') ||
                     auth()->user()->hasPermission('asset_audit.scan')
                 )
 
                     @php
-                        $assetActive = request()->routeIs('assets.*') || request()->routeIs('my-assets.*') || request()->routeIs('asset-audits.*');
+                        $assetActive = request()->routeIs('assets.*') || request()->routeIs('my-assets.*') || request()->routeIs('asset-audits.*') || request()->routeIs('asset-requests.*');
                     @endphp
 
                     <li class="nav-item">
@@ -594,6 +596,29 @@
                                     </a>
                                 </li>
 
+                            @endif
+
+                            {{-- PERMINTAAN ASET (tampil bila approval aset aktif atau sudah ada permintaan) --}}
+                            @php
+                                $menuUser = auth()->user();
+                                $menuAssetRequestOn = (bool) $menuUser->company?->requiresAssetApproval()
+                                    || \App\Models\AssetRequest::query()->where('company_id', $menuUser->company_id)->exists();
+                                $menuPendingAssetRequests = $menuAssetRequestOn && $menuUser->hasPermission('asset.request_approve')
+                                    ? \App\Models\AssetRequest::query()->where('company_id', $menuUser->company_id)->pending()->where('requested_by', '!=', $menuUser->id)
+                                        ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('approval_steps')->whereColumn('approval_steps.approvable_id', 'asset_requests.id')->where('approval_steps.approvable_type', (new \App\Models\AssetRequest())->getMorphClass()))
+                                        ->count()
+                                    : 0;
+                            @endphp
+                            @if($menuAssetRequestOn && ($menuUser->hasPermission('asset.request') || $menuUser->hasPermission('asset.request_approve') || $menuUser->hasPermission('asset.create')))
+                                <li class="nav-item">
+                                    <a class="nav-link {{ request()->routeIs('asset-requests.*') ? 'active' : '' }}" href="{{ route('asset-requests.index', $menuPendingAssetRequests ? ['status' => 'pending'] : []) }}">
+                                        <i class="icon">
+                                            <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>
+                                        </i>
+                                        <span class="item-name">{{ __('Permintaan Aset') }}</span>
+                                        @if($menuPendingAssetRequests)<span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $menuPendingAssetRequests }}</span>@endif
+                                    </a>
+                                </li>
                             @endif
 
                             {{-- PENGHAPUSAN ASET --}}

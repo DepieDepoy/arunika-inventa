@@ -96,6 +96,11 @@ class Asset extends Model
         'vendor_id',
         'responsible_user_id',
 
+        // Asal-usul aset saat approval aset aktif (lihat AssetRequestService::entryPolicy).
+        'asset_request_id',
+        'entry_source',
+        'entry_note',
+
         'asset_code',
         'asset_name',
         'brand',

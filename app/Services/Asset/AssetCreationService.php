@@ -47,6 +47,15 @@ class AssetCreationService
             );
         }
 
+        // Approval aset aktif: lewat Tera hanya boleh aset di bawah batas nilai;
+        // selebihnya lewat Permintaan Aset / form Tambah Aset (alasan input langsung).
+        $entry = app(AssetRequestService::class)->entryPolicy($user, (float) ($data['purchase_price'] ?? 0));
+        if (!$entry['allowed'] || $entry['source'] === 'direct') {
+            throw new RuntimeException(
+                'Perusahaan mewajibkan aset baru diajukan & disetujui. Silakan buat Permintaan Aset atau tambah aset dari menu Aset.'
+            );
+        }
+
         /*
         |--------------------------------------------------------------------------
         | Required fields
@@ -209,7 +218,8 @@ class AssetCreationService
             $vendor,
             $responsibleUserId,
             $maintenanceRequired,
-            $nextMaintenanceDate
+            $nextMaintenanceDate,
+            $entry
         ) {
 
             /*
@@ -367,6 +377,9 @@ class AssetCreationService
 
                 'qr_generated_at' =>
                     now(),
+
+                'entry_source' =>
+                    $entry['source'],
             ]);
 
             /*

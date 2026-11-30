@@ -45,6 +45,7 @@ class DefaultRoles
                     'asset.view',
                     'asset.my',
                     'asset.move',
+                    'asset.request',
                     'maintenance.view',
                     'maintenance.create',
                     'maintenance.edit',
@@ -55,6 +56,7 @@ class DefaultRoles
                 'name' => 'Karyawan',
                 'permissions' => [
                     'asset.my',
+                    'asset.request',
                     'maintenance.create',
                     'maintenance.history',
                 ],
