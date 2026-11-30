@@ -65,6 +65,13 @@
             <a href="{{ route('backoffice.plans.index') }}" class="{{ request()->routeIs('backoffice.plans.*') ? 'active' : '' }}"><i class="bi bi-tags"></i> Paket &amp; Harga</a>
         @endif
         <a href="{{ url('/') }}" target="_blank"><i class="bi bi-box-arrow-up-right"></i> Lihat landing page</a>
+        <div class="grp">Marketing</div>
+        @php $openEvent = \App\Models\Event::query()->where('is_open', true)->exists(); @endphp
+        <a href="{{ route('backoffice.events.index') }}" class="{{ request()->routeIs('backoffice.events.index') ? 'active' : '' }}">
+            <i class="bi bi-calendar2-week"></i> Event
+            @if($openEvent)<span class="ms-auto badge rounded-pill" style="background:#10b981">Buka</span>@endif
+        </a>
+        <a href="{{ route('backoffice.events.registrations') }}" class="{{ request()->routeIs('backoffice.events.registrations', 'backoffice.events.export') ? 'active' : '' }}"><i class="bi bi-person-lines-fill"></i> Pendaftar event</a>
         @if($me?->isSuperAdmin())
             <div class="grp">Tim Vasetra</div>
             <a href="{{ route('backoffice.staff.index') }}" class="{{ request()->routeIs('backoffice.staff.*') ? 'active' : '' }}"><i class="bi bi-people"></i> Pegawai</a>

@@ -5,6 +5,7 @@ use App\Http\Controllers\Backoffice\AnalyticsController;
 use App\Http\Controllers\Backoffice\AuthController;
 use App\Http\Controllers\Backoffice\CmsController;
 use App\Http\Controllers\Backoffice\CustomerController;
+use App\Http\Controllers\Backoffice\EventController;
 use App\Http\Controllers\Backoffice\PlanController;
 use App\Http\Controllers\Backoffice\StaffController;
 use Illuminate\Support\Facades\Route;
@@ -47,6 +48,16 @@ Route::prefix(config('backoffice.path', 'backoffice'))
             Route::get('/cms/{key}', [CmsController::class, 'edit'])->where('key', '[a-z_]+')->name('cms.edit');
             Route::post('/cms/{key}', [CmsController::class, 'update'])->where('key', '[a-z_]+')->name('cms.update');
             Route::post('/cms/{key}/reset', [CmsController::class, 'reset'])->where('key', '[a-z_]+')->name('cms.reset');
+
+            // Event pameran & pendaftar form /event (semua pegawai: tim booth/marketing).
+            Route::get('/events', [EventController::class, 'index'])->name('events.index');
+            Route::post('/events', [EventController::class, 'store'])->name('events.store');
+            Route::post('/events/{event}', [EventController::class, 'update'])->whereNumber('event')->name('events.update');
+            Route::post('/events/{event}/toggle', [EventController::class, 'toggle'])->whereNumber('event')->name('events.toggle');
+            Route::post('/events/{event}/delete', [EventController::class, 'destroy'])->whereNumber('event')->name('events.destroy');
+            Route::get('/events/registrations', [EventController::class, 'registrations'])->name('events.registrations');
+            Route::get('/events/registrations/export', [EventController::class, 'export'])->name('events.export');
+            Route::post('/events/registrations/{registration}/delete', [EventController::class, 'destroyRegistration'])->whereNumber('registration')->name('events.registrations.destroy');
 
             // Khusus Super Admin.
             Route::middleware('backoffice:super')->group(function () {

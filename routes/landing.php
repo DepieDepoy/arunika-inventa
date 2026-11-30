@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Landing\AccountDeletionController;
+use App\Http\Controllers\Landing\EventRegistrationController;
 use App\Http\Controllers\Landing\LandingController;
 use App\Http\Controllers\Landing\LegalController;
 use App\Http\Controllers\Landing\SitemapController;
@@ -16,6 +17,12 @@ use Illuminate\Support\Facades\Route;
 // Landing page.
 Route::get('/', LandingController::class)->middleware('track:landing')->name('landing');
 Route::get('/en', LandingController::class)->defaults('locale', 'en')->middleware('track:landing')->name('landing.en');
+
+// Registrasi pengunjung booth event (mis. HR Expo). Event dibuka/ditutup dari Backoffice > Event.
+Route::get('/event', [EventRegistrationController::class, 'show'])->name('event.show');
+Route::post('/event', [EventRegistrationController::class, 'store'])->middleware('throttle:event-register')->name('event.store');
+Route::get('/en/event', [EventRegistrationController::class, 'show'])->defaults('locale', 'en')->name('event.show.en');
+Route::post('/en/event', [EventRegistrationController::class, 'store'])->defaults('locale', 'en')->middleware('throttle:event-register')->name('event.store.en');
 
 // Sitemap untuk Google Search Console / Bing Webmaster.
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');

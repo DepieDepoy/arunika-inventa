@@ -100,6 +100,13 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(20)->by('pwd-global'),
         ]);
 
+        // Form event di booth: banyak pengunjung lewat satu perangkat / WiFi venue yang sama,
+        // jadi batas per IP longgar; batas global menahan banjir bot.
+        RateLimiter::for('event-register', fn (Request $request) => [
+            Limit::perMinute(30)->by('event-ip:' . $request->ip()),
+            Limit::perMinute(120)->by('event-global'),
+        ]);
+
         RateLimiter::for('web-login', fn (Request $request) => [
             Limit::perMinute(20)->by('login-ip:' . $request->ip()),
         ]);
