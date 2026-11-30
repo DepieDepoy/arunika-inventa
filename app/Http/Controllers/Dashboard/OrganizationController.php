@@ -179,6 +179,35 @@ class OrganizationController extends Controller
         return $this->back('levels');
     }
 
+    /** Simpan urutan hasil drag & drop. `order` = id level dari yang TERTINGGI ke terendah. */
+    public function reorderLevels(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $companyId = $this->companyId();
+        $order = array_values(array_unique(array_map('intval', (array) $request->input('order', []))));
+
+        $ids = JobLevel::query()->where('company_id', $companyId)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        sort($ids);
+        $check = $order;
+        sort($check);
+
+        if ($check !== $ids) {
+            return response()->json(['success' => false, 'message' => __('Daftar level berubah. Muat ulang halaman lalu coba lagi.')], 422);
+        }
+
+        DB::transaction(function () use ($companyId, $order) {
+            $total = count($order);
+            $levels = JobLevel::query()->where('company_id', $companyId)->lockForUpdate()->get()->keyBy('id');
+            foreach ($order as $i => $id) {
+                $rank = $total - $i;
+                if ((int) $levels[$id]->rank !== $rank) {
+                    $levels[$id]->update(['rank' => $rank]);
+                }
+            }
+        });
+
+        return response()->json(['success' => true]);
+    }
+
     public function destroyLevel(int $level): RedirectResponse
     {
         $companyId = $this->companyId();

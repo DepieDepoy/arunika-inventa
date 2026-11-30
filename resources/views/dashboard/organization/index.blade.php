@@ -29,6 +29,10 @@
     .og-muted { color:#8592a6; font-size:.78rem; }
     .og-level { display:flex; align-items:center; gap:10px; padding:10px 14px; border-top:1px solid rgba(15,27,45,.08); }
     .og-level:first-child { border-top:0; }
+    .og-grip { cursor:grab; color:#8592a6; font-size:1.15rem; padding:4px 2px; touch-action:none; }
+    .og-grip:active { cursor:grabbing; }
+    .og-level.og-ghost { background:#e8f0fd; opacity:.7; }
+    .og-level.og-drag { box-shadow:0 10px 24px -12px rgba(15,27,45,.35); background:var(--bs-body-bg); }
     .og-rank { width:34px; height:34px; border-radius:10px; display:grid; place-items:center; font-weight:800; background:#e8f0fd; color:#1f5fbf; flex:none; }
     .og-step { border:1px solid rgba(15,27,45,.1); border-radius:12px; padding:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
     .og-step .num { font-weight:800; color:#1f5fbf; min-width:70px; }
@@ -161,9 +165,12 @@
                     <div class="p-3 border-bottom">
                         <h6 class="fw-bold mb-1">{{ __('Urutan level (teratas = paling tinggi)') }}</h6>
                         <div class="og-muted">{{ __('Aturan approval membandingkan urutan, bukan nama. Nama dan urutan bebas diubah kapan saja.') }}</div>
+                        <div class="og-muted mt-1"><i class="bi bi-arrows-move me-1"></i>{{ __('Tarik ikon di kiri untuk mengubah urutan; tersimpan otomatis.') }} <span id="levelSaved" class="text-success fw-semibold d-none"><i class="bi bi-check2"></i> {{ __('Urutan tersimpan') }}</span></div>
                     </div>
+                    <div id="levelList" data-url="{{ route('organization.levels.reorder') }}">
                     @forelse($levelsDesc as $l)
-                        <div class="og-level">
+                        <div class="og-level" data-id="{{ $l->id }}">
+                            <span class="og-grip" title="{{ __('Tarik untuk mengubah urutan') }}"><i class="bi bi-grip-vertical"></i></span>
                             <span class="og-rank">{{ $l->rank }}</span>
                             <form method="POST" action="{{ route('organization.levels.update', $l->id) }}" class="d-flex gap-2 flex-grow-1">
                                 @csrf
@@ -171,13 +178,12 @@
                                 <button class="btn btn-sm btn-outline-primary" title="{{ __('Simpan') }}"><i class="bi bi-check2"></i></button>
                             </form>
                             <span class="og-muted text-nowrap">{{ __(':p1 org', ['p1' => $l->users_count]) }}</span>
-                            <form method="POST" action="{{ route('organization.levels.move', $l->id) }}" class="m-0">@csrf<input type="hidden" name="dir" value="up"><button class="btn btn-sm btn-light" @disabled($loop->first) title="{{ __('Naikkan') }}"><i class="bi bi-arrow-up"></i></button></form>
-                            <form method="POST" action="{{ route('organization.levels.move', $l->id) }}" class="m-0">@csrf<input type="hidden" name="dir" value="down"><button class="btn btn-sm btn-light" @disabled($loop->last) title="{{ __('Turunkan') }}"><i class="bi bi-arrow-down"></i></button></form>
                             <form method="POST" action="{{ route('organization.levels.destroy', $l->id) }}" class="m-0" onsubmit="return confirm(@js(__('Hapus level ini?')))">@csrf @method('DELETE')<button class="btn btn-sm btn-outline-danger" title="{{ __('Hapus') }}"><i class="bi bi-trash"></i></button></form>
                         </div>
                     @empty
                         <div class="p-4 text-center text-muted">{{ __('Belum ada level. Pilih template di samping atau tambah sendiri.') }}</div>
                     @endforelse
+                    </div>
                 </div>
             </div>
             <div class="col-lg-5">
@@ -243,8 +249,11 @@
                     @csrf
                     <h6 class="fw-bold" id="deptTitle" data-add="{{ __('Tambah departemen') }}" data-edit="{{ __('Ubah departemen') }}">{{ __('Tambah departemen') }}</h6>
                     <div class="mb-2"><label class="form-label small fw-bold">{{ __('Nama') }}</label><input type="text" name="name" class="form-control" maxlength="100" required></div>
-                    <div class="mb-2"><label class="form-label small fw-bold">{{ __('Kode (opsional)') }}</label><input type="text" name="code" class="form-control" maxlength="30"></div>
+                    <div class="mb-2"><label class="form-label small fw-bold">{{ __('Kode (opsional)') }}</label><input type="text" name="code" class="form-control" maxlength="30" placeholder="{{ __('mis. HRD, HSE, IT') }}">
+                        <div class="og-muted mt-1">{{ __('Singkatan untuk laporan / kecocokan dengan HRIS.') }}</div>
+                    </div>
                     <div class="mb-2"><label class="form-label small fw-bold">{{ __('Induk (opsional)') }}</label>
+                        <div class="og-muted mb-1">{{ __('Isi bila ini bagian / sub-departemen, mis. HSE di bawah HR & GA. Hanya pengelompokan; atasan tetap diatur per karyawan.') }}</div>
                         <select name="parent_id" class="form-select"><option value="">—</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
                     </div>
                     <div class="mb-3"><label class="form-label small fw-bold">{{ __('Kepala departemen') }}</label>
@@ -424,8 +433,41 @@
 @endsection
 
 @push('scripts')
+<script src="{{ asset('assets/vendor/sortable/Sortable.min.js') }}"></script>
 <script>
 (function () {
+    // Urutan level: drag & drop, simpan otomatis (urutan atas = level tertinggi).
+    var levelList = document.getElementById('levelList');
+    if (levelList && window.Sortable && levelList.querySelector('[data-id]')) {
+        var saved = document.getElementById('levelSaved');
+        var token = document.querySelector('meta[name="csrf-token"]')?.content || @json(csrf_token());
+        var renumber = function () {
+            var rows = levelList.querySelectorAll('[data-id]');
+            rows.forEach(function (r, i) { r.querySelector('.og-rank').textContent = rows.length - i; });
+        };
+        Sortable.create(levelList, {
+            handle: '.og-grip', animation: 150, ghostClass: 'og-ghost', chosenClass: 'og-drag',
+            onEnd: function (e) {
+                if (e.oldIndex === e.newIndex) return;
+                renumber();
+                saved.classList.add('d-none');
+                var order = Array.prototype.map.call(levelList.querySelectorAll('[data-id]'), function (r) { return r.dataset.id; });
+                fetch(levelList.dataset.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
+                    body: JSON.stringify({ order: order })
+                }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+                  .then(function (res) {
+                      if (!res.ok || !res.j.success) throw new Error(res.j.message || 'error');
+                      saved.classList.remove('d-none');
+                  })
+                  .catch(function (err) {
+                      Swal.fire({ icon: 'error', title: @json(__('Urutan gagal disimpan')), text: err.message !== 'error' ? err.message : '' }).then(function () { location.reload(); });
+                  });
+            }
+        });
+    }
+
     // Ubah data karyawan
     var modalEl = document.getElementById('memberModal');
     if (modalEl) {

@@ -1741,5 +1741,13 @@
     "NIK atasan \":p1\" tidak ditemukan.": "Superior ID \":p1\" was not found.",
     "Atasan tidak boleh diri sendiri.": "An employee cannot be their own superior.",
     "Atasan :p1 membuat rantai berputar (saling menjadi atasan).": "The superior of :p1 creates a loop (people reporting to each other).",
-    "Fitur ini belum termasuk paket perusahaan Anda. Silakan upgrade paket untuk menggunakannya.": "This feature is not included in your company's plan. Please upgrade to use it."
+    "Fitur ini belum termasuk paket perusahaan Anda. Silakan upgrade paket untuk menggunakannya.": "This feature is not included in your company's plan. Please upgrade to use it.",
+    "Tarik ikon di kiri untuk mengubah urutan; tersimpan otomatis.": "Drag the handle on the left to reorder; changes save automatically.",
+    "Urutan tersimpan": "Order saved",
+    "Tarik untuk mengubah urutan": "Drag to reorder",
+    "mis. HRD, HSE, IT": "e.g. HRD, HSE, IT",
+    "Singkatan untuk laporan / kecocokan dengan HRIS.": "Short code for reports / matching with HRIS.",
+    "Isi bila ini bagian / sub-departemen, mis. HSE di bawah HR & GA. Hanya pengelompokan; atasan tetap diatur per karyawan.": "Fill in if this is a section / sub-department, e.g. HSE under HR & GA. Grouping only; superiors are still set per employee.",
+    "Urutan gagal disimpan": "Order could not be saved",
+    "Daftar level berubah. Muat ulang halaman lalu coba lagi.": "The level list has changed. Reload the page and try again."
 }

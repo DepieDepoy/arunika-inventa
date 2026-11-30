@@ -104,12 +104,20 @@ class ApprovalChain
         $current = $requester->superior_id ? User::query()->where('company_id', $requester->company_id)->find($requester->superior_id) : null;
         $reason = 'chain';
 
-        if (!$current && $requester->department_id) {
-            $headId = Department::query()->where('company_id', $requester->company_id)->whereKey($requester->department_id)->value('head_user_id');
-            if ($headId && (int) $headId !== (int) $requester->id) {
-                $current = User::query()->where('company_id', $requester->company_id)->find($headId);
-                $reason = 'department_head';
+        // Tanpa atasan → kepala departemen; bila kosong, kepala departemen induk (mis. HSE → HR).
+        $departmentId = $current ? null : $requester->department_id;
+        $guard = 0;
+        while ($departmentId && $guard++ < 20) {
+            $department = Department::query()->where('company_id', $requester->company_id)->find($departmentId, ['id', 'parent_id', 'head_user_id']);
+            if (!$department) {
+                break;
             }
+            if ($department->head_user_id && (int) $department->head_user_id !== (int) $requester->id) {
+                $current = User::query()->where('company_id', $requester->company_id)->find($department->head_user_id);
+                $reason = 'department_head';
+                break;
+            }
+            $departmentId = $department->parent_id;
         }
 
         while ($current && !isset($seen[$current->id]) && count($chain) < self::MAX_DEPTH) {

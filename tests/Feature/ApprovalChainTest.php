@@ -164,6 +164,11 @@ class ApprovalChainTest extends TestCase
         $staf = $this->person('Staf', null, false, ['department_id' => $it->id]);
         $this->assertSame(['Hadi Kepala IT', 'Dina Direktur'], $this->names($chain->resolve($staf, $this->steps('SPV', 'Manager'))));
 
+        // Sub-departemen tanpa kepala → kepala departemen induk.
+        $hse = Department::create(['company_id' => $this->companyId, 'name' => 'HSE', 'parent_id' => $it->id]);
+        $hseStaf = $this->person('Staf', null, false, ['department_id' => $hse->id]);
+        $this->assertSame(['Hadi Kepala IT'], $this->names($chain->resolve($hseStaf, $this->steps('SPV'))));
+
         // Tanpa atasan & departemen → level tertinggi; tahap 2 dilewati (tidak ada lagi di atasnya).
         $loner = $this->person('Staf');
         $resolved = $chain->resolve($loner, $this->steps('SPV', 'Manager'));
@@ -297,10 +302,15 @@ class ApprovalChainTest extends TestCase
             $this->actingAs($admin)->get(route('organization.index', ['tab' => $tab]))->assertOk();
         }
 
-        // Geser Koordinator naik satu posisi (bertukar dengan Jr SPV).
-        $this->actingAs($admin)->post(route('organization.levels.move', $this->lv['Koordinator']->id), ['dir' => 'up'])->assertRedirect();
-        $this->assertSame(3, $this->lv['Koordinator']->fresh()->rank);
-        $this->assertSame(2, $this->lv['Jr SPV']->fresh()->rank);
+        // Drag & drop: Staf dipindah dari paling bawah ke posisi kedua dari atas (urutan atas = tertinggi).
+        $order = ['Direktur', 'Staf', 'GM', 'Manager', 'SPV', 'Jr SPV', 'Koordinator'];
+        $this->actingAs($admin)->postJson(route('organization.levels.reorder'), ['order' => array_map(fn ($n) => $this->lv[$n]->id, $order)])
+            ->assertOk()->assertJson(['success' => true]);
+        $this->assertSame(6, $this->lv['Staf']->fresh()->rank);
+        $this->assertSame(7, $this->lv['Direktur']->fresh()->rank);
+        $this->assertSame(1, $this->lv['Koordinator']->fresh()->rank);
+        // Daftar tidak lengkap ditolak.
+        $this->actingAs($admin)->postJson(route('organization.levels.reorder'), ['order' => [$this->lv['Staf']->id]])->assertStatus(422);
 
         // Level yang dipakai karyawan tidak bisa dihapus.
         $this->actingAs($admin)->delete(route('organization.levels.destroy', $this->lv['Manager']->id))->assertSessionHas('error');

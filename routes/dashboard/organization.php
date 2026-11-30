@@ -19,6 +19,7 @@ Route::prefix('dashboard/organization')
         Route::middleware('subscription.active')->group(function () {
             Route::post('/levels', [OrganizationController::class, 'storeLevel'])->name('levels.store');
             Route::post('/levels/template', [OrganizationController::class, 'applyTemplate'])->name('levels.template');
+            Route::post('/levels/reorder', [OrganizationController::class, 'reorderLevels'])->name('levels.reorder');
             Route::post('/levels/{level}', [OrganizationController::class, 'updateLevel'])->whereNumber('level')->name('levels.update');
             Route::post('/levels/{level}/move', [OrganizationController::class, 'moveLevel'])->whereNumber('level')->name('levels.move');
             Route::delete('/levels/{level}', [OrganizationController::class, 'destroyLevel'])->whereNumber('level')->name('levels.destroy');
