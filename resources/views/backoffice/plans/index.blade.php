@@ -181,6 +181,21 @@
                         </div>
                     </div>
 
+                    {{-- Fitur premium --}}
+                    <div class="pl-sec">
+                        <div class="pl-sec-title"><i class="bi bi-stars"></i> Fitur premium</div>
+                        <input type="hidden" name="{{ $p }}[features_present]" value="1">
+                        @php $checked = (array) old("plans.{$plan->id}.features", $plan->features ?? []); @endphp
+                        @foreach(\App\Support\PlanFeatures::CATALOG as $code => [$label, $help])
+                            <div class="form-check mb-1">
+                                <input class="form-check-input" type="checkbox" name="{{ $p }}[features][]" value="{{ $code }}" id="f-{{ $plan->id }}-{{ $code }}" @checked(in_array($code, $checked, true))>
+                                <label class="form-check-label small fw-semibold" for="f-{{ $plan->id }}-{{ $code }}">{{ $label }}</label>
+                                <div class="pl-hint mt-0">{{ $help }}</div>
+                            </div>
+                        @endforeach
+                        <div class="pl-hint">Berlaku langsung untuk semua pelanggan paket ini (bukan hanya pembelian berikutnya).</div>
+                    </div>
+
                     {{-- Deskripsi --}}
                     <div class="pl-sec">
                         <div class="pl-sec-title"><i class="bi bi-chat-left-text"></i> Deskripsi di landing</div>

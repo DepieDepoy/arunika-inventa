@@ -56,6 +56,9 @@ class PlanController extends Controller
             'plans.*.storage_mb' => ['required', 'integer', 'min:100', 'max:10485760'],
             'plans.*.trial_days' => ['nullable', 'integer', 'min:1', 'max:90'],
             'plans.*.status' => ['nullable', 'in:0,1'],
+            'plans.*.features_present' => ['nullable'],
+            'plans.*.features' => ['nullable', 'array'],
+            'plans.*.features.*' => ['string', \Illuminate\Validation\Rule::in(array_keys(\App\Support\PlanFeatures::CATALOG))],
             'recommended_plan' => ['nullable', 'string', 'max:50'],
             'storage.unit_mb' => ['required', 'integer', 'min:64', 'max:102400'],
             'storage.price_monthly' => ['required', 'integer', 'min:0', 'max:100000000'],
@@ -93,6 +96,17 @@ class PlanController extends Controller
                     'max_storage_bytes' => (int) $data['storage_mb'] * 1048576,
                     'status' => $isFree ? 1 : (int) ($data['status'] ?? 0),
                 ]);
+
+                // Fitur premium (hanya bila kartu paket mengirim bagian fitur).
+                if (!empty($data['features_present'])) {
+                    $features = array_values(array_unique((array) ($data['features'] ?? [])));
+                    sort($features);
+                    $current = (array) ($plan->features ?? []);
+                    sort($current);
+                    if ($features !== $current) {
+                        $plan->features = $features ?: null;
+                    }
+                }
 
                 if ($isFree && !empty($data['trial_days'])) {
                     $plan->trial_days = (int) $data['trial_days'];

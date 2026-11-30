@@ -158,6 +158,9 @@
     </div>
 
     @if($pendingDisposal && !$disposed)
+        @php
+            $pendingStep = app(\App\Services\Approval\ApprovalChain::class)->current($pendingDisposal);
+        @endphp
         <div class="alert alert-warning d-flex flex-wrap gap-3 align-items-center justify-content-between">
             <div>
                 <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i>{{ __('Menunggu persetujuan penghapusan · :p1', ['p1' => $pendingDisposal->request_no]) }}</div>
@@ -165,10 +168,17 @@
                     {{ $pendingDisposal->typeLabel() }} · {{ $pendingDisposal->disposal_date->translatedFormat('d M Y') }}
                     @if($pendingDisposal->requester) · {{ __('diajukan oleh :p1', ['p1' => $pendingDisposal->requester->name]) }}@endif
                     · {{ __('Aset tetap aktif sampai disetujui.') }}
+                    @if($pendingStep)
+                        · {{ __('Tahap :p1: menunggu :p2', ['p1' => $pendingStep->step_no, 'p2' => $pendingStep->approver?->name ?? '—']) }}
+                    @endif
                 </div>
             </div>
             <div class="d-flex gap-2">
-                @if(auth()->user()->hasPermission('asset.dispose_approve') && (int) $pendingDisposal->requested_by !== (int) auth()->id())
+                @if($pendingStep)
+                    @if((int) $pendingStep->approver_id === (int) auth()->id())
+                        <a href="{{ route('approvals.index') }}" class="btn btn-sm btn-warning"><i class="bi bi-check2-square me-1"></i>{{ __('Tinjau & putuskan') }}</a>
+                    @endif
+                @elseif(auth()->user()->hasPermission('asset.dispose_approve') && (int) $pendingDisposal->requested_by !== (int) auth()->id())
                     <a href="{{ route('assets.disposals.requests') }}" class="btn btn-sm btn-warning"><i class="bi bi-check2-square me-1"></i>{{ __('Tinjau & putuskan') }}</a>
                 @endif
                 @if($canDispose && (int) $pendingDisposal->requested_by === (int) auth()->id())

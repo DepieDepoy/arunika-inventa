@@ -49,6 +49,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'head-office' => \App\Http\Middleware\EnsureHeadOfficeUser::class,
             'backoffice' => \App\Http\Middleware\EnsureBackofficeAdmin::class,
             'track' => \App\Http\Middleware\TrackPageView::class,
+            'feature' => \App\Http\Middleware\EnsurePlanFeature::class,
         ]);
 
         /*

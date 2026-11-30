@@ -20,6 +20,13 @@
     .rq-grid > div { background:var(--bs-tertiary-bg, #f4f7fb); border-radius:10px; padding:8px 12px; min-width:0; }
     .rq-grid small { display:block; font-size:.68rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; color:#8592a6; }
     @media (max-width: 767.98px) { .rq-grid { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+    .rq-steps { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center; }
+    .rq-step { font-size:.74rem; padding:5px 10px; border-radius:10px; background:var(--bs-tertiary-bg, #f4f7fb); border:1px solid rgba(15,27,45,.08); }
+    .rq-step b { font-weight:800; }
+    .rq-step.approved { background:#dcfce7; border-color:#bbf7d0; color:#166534; }
+    .rq-step.pending { background:#fef3c7; border-color:#fde68a; color:#92400e; }
+    .rq-step.rejected { background:#fee2e2; border-color:#fecaca; color:#991b1b; }
+    .rq-step.cancelled { opacity:.55; text-decoration:line-through; }
 </style>
 
 <div class="container-xxl flex-grow-1 container-p-y">
@@ -49,7 +56,14 @@
 
     <div class="rq-card">
         @forelse($requests as $r)
-            @php $mine = (int) $r->requested_by === (int) $me->id; @endphp
+            @php
+                $mine = (int) $r->requested_by === (int) $me->id;
+                $rSteps = $steps[$r->id] ?? collect();
+                $curStep = $rSteps->firstWhere('status', 'pending');
+                $myTurn = $curStep && (int) $curStep->approver_id === (int) $me->id;
+                $isLast = $curStep && !$rSteps->contains(fn ($s) => $s->status === 'waiting');
+                $mayDecide = $rSteps->isNotEmpty() ? $myTurn : ($canApprove && !$mine);
+            @endphp
             <div class="rq-item">
                 <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
                     <div>
@@ -85,18 +99,35 @@
                     <div><small>{{ __('Hasil penjualan / ganti') }}</small><b>{{ $rp($r->proceeds) }}</b></div>
                 </div>
 
+                @if($rSteps->isNotEmpty())
+                    <div class="rq-steps">
+                        @foreach($rSteps as $st)
+                            <span class="rq-step {{ $st->status }}" title="{{ $st->note }}">
+                                <b>{{ __('Tahap :p1', ['p1' => $st->step_no]) }}</b> · {{ $st->approver?->name ?? '—' }}
+                                @if($st->approver_level)<span class="opacity-75">({{ $st->approver_level }})</span>@endif
+                                @if($st->status === 'approved') <i class="bi bi-check2"></i>@elseif($st->status === 'rejected') <i class="bi bi-x-lg"></i>@elseif($st->status === 'pending') <i class="bi bi-hourglass-split"></i>@endif
+                            </span>
+                            @if(!$loop->last)<i class="bi bi-chevron-right text-muted small"></i>@endif
+                        @endforeach
+                    </div>
+                @endif
+
                 @if($r->notes)<div class="small mt-2"><span class="text-muted">{{ __('Catatan pengaju:') }}</span> {{ $r->notes }}</div>@endif
                 @if($r->decision_note)<div class="small mt-1"><span class="text-muted">{{ __('Catatan keputusan:') }}</span> {{ $r->decision_note }}</div>@endif
 
                 @if($r->isPending())
                     <div class="d-flex flex-wrap gap-2 mt-3">
-                        @if($canApprove && !$mine)
-                            <form method="POST" action="{{ route('assets.disposals.requests.approve', $r->id) }}" class="d-flex gap-2 flex-wrap js-approve" data-no="{{ $r->request_no }}">
+                        @if($mayDecide)
+                            <form method="POST" action="{{ route('approvals.disposal.approve', $r->id) }}" class="d-flex gap-2 flex-wrap {{ $rSteps->isEmpty() || $isLast ? 'js-approve' : '' }}" data-no="{{ $r->request_no }}">
                                 @csrf
                                 <input type="text" name="decision_note" class="form-control form-control-sm" style="width:220px" maxlength="500" placeholder="{{ __('Catatan (opsional)') }}">
-                                <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>{{ __('Setujui & hapuskan') }}</button>
+                                @if($rSteps->isEmpty() || $isLast)
+                                    <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>{{ __('Setujui & hapuskan') }}</button>
+                                @else
+                                    <button class="btn btn-sm btn-success"><i class="bi bi-check2 me-1"></i>{{ __('Setujui & teruskan') }}</button>
+                                @endif
                             </form>
-                            <form method="POST" action="{{ route('assets.disposals.requests.reject', $r->id) }}" class="d-flex gap-2 flex-wrap">
+                            <form method="POST" action="{{ route('approvals.disposal.reject', $r->id) }}" class="d-flex gap-2 flex-wrap">
                                 @csrf
                                 <input type="text" name="decision_note" class="form-control form-control-sm" style="width:220px" maxlength="500" minlength="5" required placeholder="{{ __('Alasan penolakan') }}">
                                 <button class="btn btn-sm btn-outline-danger"><i class="bi bi-x-lg me-1"></i>{{ __('Tolak') }}</button>
@@ -107,6 +138,8 @@
                                 @csrf
                                 <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('Tarik pengajuan') }}</button>
                             </form>
+                        @elseif($curStep)
+                            <span class="small text-muted"><i class="bi bi-hourglass-split me-1"></i>{{ __('Menunggu keputusan :p1.', ['p1' => $curStep->approver?->name ?? '—']) }}</span>
                         @else
                             <span class="small text-muted"><i class="bi bi-hourglass-split me-1"></i>{{ __('Menunggu keputusan penyetuju.') }}</span>
                         @endif

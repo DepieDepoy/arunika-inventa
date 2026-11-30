@@ -13,7 +13,9 @@
     $sPct = bx_pct($company->storage_used, $company->storage_limit);
     $suspended = (int) $company->status !== 1;
     $payLabel = ['success' => ['Lunas', 'paid'], 'pending' => ['Menunggu', 'trial'], 'failed' => ['Gagal', 'suspended'], 'expired' => ['Kedaluwarsa', 'expired'], 'cancelled' => ['Dibatalkan', 'expired']];
-    $cycleLabel = ['trial' => 'Trial', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan'];
+    $cycleLabel = ['trial' => 'Trial', 'monthly' => 'Bulanan', 'yearly' => 'Tahunan', 'complimentary' => 'Gratis (internal)'];
+    $grantPlans = \App\Models\Plan::query()->where('plan_code', '!=', 'FREE')->orderByDesc('price_monthly')->get(['id', 'plan_name', 'features']);
+    $activeGrant = $subscriptions->first(fn ($s) => $s->billing_cycle === 'complimentary' && $s->status === 'active' && $s->end_date && $s->end_date->gte(today()));
 @endphp
 
 <style>
@@ -140,6 +142,33 @@
                         </div>
                         @if($company->customer_status === 'paid')<p class="mt-2 mb-0">Sudah berbayar — trial tidak perlu diperpanjang.</p>@endif
                     </form>
+
+                    <form method="POST" action="{{ route('backoffice.customers.grant-plan', $company->id) }}">
+                        @csrf
+                        <h6><i class="bi bi-gift me-1"></i> Berikan paket (tanpa bayar)</h6>
+                        <p>Untuk akun internal Vasetra (testing semua menu), demo, atau kompensasi. Tidak dihitung pendapatan; menimpa paket lain selama berlaku.</p>
+                        @if($activeGrant)
+                            <p class="mb-2"><span class="bx-st paid">aktif</span> {{ $activeGrant->plan?->plan_name }} s/d {{ $activeGrant->end_date->translatedFormat('d M Y') }}</p>
+                        @endif
+                        <div class="d-flex gap-2 flex-wrap mb-2">
+                            <select name="plan_id" class="form-select form-select-sm" style="width:auto">
+                                @foreach($grantPlans as $gp)<option value="{{ $gp->id }}">{{ $gp->plan_name }}{{ $gp->features ? ' · ' . count($gp->features) . ' fitur premium' : '' }}</option>@endforeach
+                            </select>
+                            <select name="days" class="form-select form-select-sm" style="width:auto">
+                                @foreach([30 => '30 hari', 90 => '90 hari', 180 => '180 hari', 366 => '1 tahun'] as $d => $label)<option value="{{ $d }}">{{ $label }}</option>@endforeach
+                            </select>
+                        </div>
+                        <div class="d-flex gap-2 flex-wrap">
+                            <input type="text" name="note" class="form-control form-control-sm" placeholder="Catatan (wajib), mis. akun testing tim" maxlength="200" required style="flex:1;min-width:140px">
+                            <button class="btn btn-sm btn-primary">Berikan</button>
+                        </div>
+                    </form>
+                    @if($activeGrant)
+                        <form method="POST" action="{{ route('backoffice.customers.revoke-plan', $company->id) }}" onsubmit="return confirm('Hentikan paket gratis ini?')">
+                            @csrf
+                            <button class="btn btn-sm btn-outline-secondary">Hentikan paket gratis</button>
+                        </form>
+                    @endif
 
                     <form method="POST" action="{{ route('backoffice.customers.tera', $company->id) }}">
                         @csrf

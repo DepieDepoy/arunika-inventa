@@ -177,6 +177,30 @@
 
 
                 {{-- =================================================
+                     PERSETUJUAN SAYA (approval berjenjang)
+                ================================================== --}}
+                @php
+                    $menuMyApprovals = \App\Models\ApprovalStep::query()->where('company_id', auth()->user()->company_id)->where('approver_id', auth()->id())->where('status', 'pending')->count();
+                @endphp
+                @if($menuMyApprovals || \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::APPROVAL_CHAIN))
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('approvals.*') ? 'active' : '' }}"
+                       aria-current="{{ request()->routeIs('approvals.*') ? 'page' : 'false' }}"
+                       href="{{ route('approvals.index') }}">
+                        <i class="icon">
+                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path opacity="0.4" d="M16.34 2.75H7.67C4.65 2.75 2.75 4.89 2.75 7.92V16.08C2.75 19.11 4.64 21.25 7.67 21.25H16.34C19.36 21.25 21.25 19.11 21.25 16.08V7.92C21.25 4.89 19.36 2.75 16.34 2.75Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M8.44 12L10.81 14.37L15.55 9.63" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </i>
+                        <span class="item-name">{{ __('Persetujuan Saya') }}</span>
+                        @if($menuMyApprovals)<span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $menuMyApprovals }}</span>@endif
+                    </a>
+                </li>
+                @endif
+
+
+                {{-- =================================================
                      LAPORAN
                 ================================================== --}}
                 @if(auth()->user()->hasPermission('report.view'))
@@ -577,7 +601,10 @@
                                 @php
                                     // Badge: pengajuan penghapusan yang menunggu keputusan (hanya untuk penyetuju).
                                     $menuPendingDisposal = auth()->user()->hasPermission('asset.dispose_approve')
-                                        ? \App\Models\AssetDisposalRequest::query()->where('company_id', auth()->user()->company_id)->pending()->where('requested_by', '!=', auth()->id())->count()
+                                        ? \App\Models\AssetDisposalRequest::query()->where('company_id', auth()->user()->company_id)->pending()->where('requested_by', '!=', auth()->id())
+                                            // Pengajuan berjenjang punya penyetuju sendiri (lihat menu Persetujuan Saya).
+                                            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('approval_steps')->whereColumn('approval_steps.approvable_id', 'asset_disposal_requests.id')->where('approval_steps.approvable_type', (new \App\Models\AssetDisposalRequest())->getMorphClass()))
+                                            ->count()
                                         : 0;
                                 @endphp
 
@@ -1467,6 +1494,28 @@
 
                     </li>
 
+                @endif
+
+
+                {{-- =================================================
+                     STRUKTUR ORGANISASI (fitur paket)
+                ================================================== --}}
+                @if(auth()->user()->hasPermission('user.organization') && \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::ORG_STRUCTURE))
+                    <li class="nav-item">
+                        <a class="nav-link {{ request()->routeIs('organization.*') ? 'active' : '' }}"
+                           aria-current="{{ request()->routeIs('organization.*') ? 'page' : 'false' }}"
+                           href="{{ route('organization.index') }}">
+                            <i class="icon">
+                                <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <rect x="9" y="2.75" width="6" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+                                    <rect opacity="0.4" x="2.75" y="16.25" width="6" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+                                    <rect opacity="0.4" x="15.25" y="16.25" width="6" height="5" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+                                    <path d="M12 7.75V12M5.75 16.25V12H18.25V16.25" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                </svg>
+                            </i>
+                            <span class="item-name">{{ __('Struktur Organisasi') }}</span>
+                        </a>
+                    </li>
                 @endif
 
 

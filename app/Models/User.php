@@ -60,6 +60,11 @@ class User extends Authenticatable implements MustVerifyEmail
         'last_login_ip',
         'last_login_device',
         'role_id',
+        // Struktur organisasi (fitur paket org_structure). Semua opsional.
+        'job_title',
+        'job_level_id',
+        'department_id',
+        'superior_id',
         'email_verified_at',
         // Bahasa pilihan di aplikasi mobile (id/en), untuk teks notifikasi.
         'locale',
@@ -111,6 +116,22 @@ class User extends Authenticatable implements MustVerifyEmail
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    public function jobLevel(): BelongsTo
+    {
+        return $this->belongsTo(JobLevel::class);
+    }
+
+    public function department(): BelongsTo
+    {
+        return $this->belongsTo(Department::class);
+    }
+
+    /** Atasan langsung (dipakai approval berjenjang). */
+    public function superior(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'superior_id');
     }
 
     /**

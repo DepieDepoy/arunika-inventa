@@ -233,14 +233,26 @@ class AssetDisposalController extends Controller
 
         $base = AssetDisposalRequest::query()->where('company_id', $companyId);
 
+        $requests = (clone $base)
+            ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+            ->with(['asset:id,asset_code,asset_name,location,purchase_price,branch_id', 'requester:id,name', 'decider:id,name'])
+            ->orderByRaw("status = 'pending' DESC")
+            ->latest('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        // Tahap approval berjenjang (bila ada) per pengajuan.
+        $steps = \App\Models\ApprovalStep::query()
+            ->where('approvable_type', (new AssetDisposalRequest())->getMorphClass())
+            ->whereIn('approvable_id', $requests->pluck('id'))
+            ->with(['approver:id,name,job_title', 'minLevel:id,name'])
+            ->orderBy('step_no')
+            ->get()
+            ->groupBy('approvable_id');
+
         return view('dashboard.asset.disposals.requests', [
-            'requests' => (clone $base)
-                ->when($status !== 'all', fn ($q) => $q->where('status', $status))
-                ->with(['asset:id,asset_code,asset_name,location,purchase_price,branch_id', 'requester:id,name', 'decider:id,name'])
-                ->orderByRaw("status = 'pending' DESC")
-                ->latest('id')
-                ->paginate(20)
-                ->withQueryString(),
+            'requests' => $requests,
+            'steps' => $steps,
             'counts' => (clone $base)->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status'),
             'status' => $status,
             'statuses' => AssetDisposalRequest::STATUSES,
@@ -255,12 +267,20 @@ class AssetDisposalController extends Controller
         $note = $request->validate(['decision_note' => ['nullable', 'string', 'max:500']])['decision_note'] ?? null;
 
         try {
-            $this->lifecycle->approveDisposalRequest($pending, Auth::user(), $note);
+            $disposal = $this->lifecycle->approveDisposalRequest($pending, Auth::user(), $note);
         } catch (ValidationException $e) {
             return back()->with('error', collect($e->errors())->flatten()->first());
         }
 
-        return back()->with('success', __('Pengajuan :p1 disetujui. :p2 sudah dihapuskan.', ['p1' => $pending->request_no, 'p2' => $pending->asset?->asset_name]));
+        if (!$disposal) {
+            $next = app(\App\Services\Approval\ApprovalChain::class)->current($pending);
+
+            return back()->with('success', __('Pengajuan :p1 disetujui dan diteruskan ke :p2.', ['p1' => $pending->request_no, 'p2' => $next?->approver?->name ?? '-']));
+        }
+
+        $assetName = Asset::query()->withoutGlobalScopes()->whereKey($pending->asset_id)->value('asset_name');
+
+        return back()->with('success', __('Pengajuan :p1 disetujui. :p2 sudah dihapuskan.', ['p1' => $pending->request_no, 'p2' => $assetName]));
     }
 
     public function reject(Request $request, int $disposalRequest): RedirectResponse
@@ -295,7 +315,26 @@ class AssetDisposalController extends Controller
 
     protected function disposalRequest(int $id): AssetDisposalRequest
     {
-        return AssetDisposalRequest::query()
+        $found = AssetDisposalRequest::query()
+            ->where('company_id', Auth::user()->company_id)
+            ->find($id);
+
+        if ($found) {
+            return $found;
+        }
+
+        // Penyetuju approval berjenjang boleh membuka pengajuan yang ditujukan kepadanya
+        // walau asetnya di cabang lain.
+        $assigned = \App\Models\ApprovalStep::query()
+            ->where('company_id', Auth::user()->company_id)
+            ->where('approvable_type', (new AssetDisposalRequest())->getMorphClass())
+            ->where('approvable_id', $id)
+            ->where('approver_id', Auth::id())
+            ->exists();
+
+        abort_unless($assigned, 404);
+
+        return AssetDisposalRequest::query()->withoutGlobalScopes()
             ->where('company_id', Auth::user()->company_id)
             ->findOrFail($id);
     }

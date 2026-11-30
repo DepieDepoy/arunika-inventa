@@ -261,6 +261,13 @@ class PermissionSeeder extends Seeder
                 'action'          => 'import',
                 'description'     => 'Import data user',
             ],
+            [
+                'permission_name' => 'Manage Organization Structure',
+                'permission_code' => 'user.organization',
+                'module'          => 'user',
+                'action'          => 'organization',
+                'description'     => 'Mengelola departemen, level jabatan, atasan, dan aturan approval berjenjang',
+            ],
 
 
             // =====================================================

@@ -140,7 +140,7 @@ class SubscriptionService
             ->where('kind', 'regular')
             ->where('status', 'active')
             ->where('payment_status', 'paid')
-            ->where('billing_cycle', '!=', 'trial')
+            ->whereNotIn('billing_cycle', ['trial', 'complimentary'])
             ->whereDate('start_date', '<=', today())
             ->whereDate('end_date', '>=', today())
             ->whereHas('plan', fn ($q) => $q->where('plan_code', '!=', 'FREE'))

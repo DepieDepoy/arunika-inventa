@@ -53,6 +53,8 @@ require __DIR__.'/dashboard/company.php';
 require __DIR__.'/dashboard/branch.php';
 require __DIR__.'/dashboard/location.php';
 require __DIR__.'/dashboard/asset-audit.php';
+require __DIR__.'/dashboard/approval.php';
+require __DIR__.'/dashboard/organization.php';
 
 
 /*

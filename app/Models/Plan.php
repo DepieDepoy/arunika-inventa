@@ -19,6 +19,8 @@ class Plan extends Model
         'max_assets',
         'max_branches',
         'max_storage_bytes',
+        // Kode fitur premium yang termasuk paket (lihat App\Support\PlanFeatures).
+        'features',
         'status',
     ];
 
@@ -32,6 +34,7 @@ class Plan extends Model
             'max_assets' => 'integer',
             'max_branches' => 'integer',
             'status' => 'integer',
+            'features' => 'array',
         ];
     }
 
@@ -43,6 +46,11 @@ class Plan extends Model
     public function paymentTransactions(): HasMany
     {
         return $this->hasMany(PaymentTransaction::class);
+    }
+
+    public function hasFeature(string $feature): bool
+    {
+        return in_array($feature, (array) ($this->features ?? []), true);
     }
 
 

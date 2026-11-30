@@ -39,7 +39,7 @@ class CustomerDirectory
     public const STATUS_SQL = "CASE
         WHEN companies.status IS NULL OR companies.status <> 1 THEN 'suspended'
         WHEN asub.id IS NULL THEN 'expired'
-        WHEN asub.billing_cycle = 'trial' OR UPPER(ap.plan_code) = 'FREE' THEN 'trial'
+        WHEN asub.billing_cycle IN ('trial', 'complimentary') OR UPPER(ap.plan_code) = 'FREE' THEN 'trial'
         ELSE 'paid' END";
 
     /** Batas storage = max(total storage langganan, storage paket). */
@@ -171,7 +171,7 @@ class CustomerDirectory
         $company->customer_status = match (true) {
             (int) $company->status !== 1 => 'suspended',
             !$sub => 'expired',
-            $this->subscriptions->isTrial($sub) => 'trial',
+            $this->subscriptions->isTrial($sub), $sub->billing_cycle === 'complimentary' => 'trial',
             default => 'paid',
         };
 

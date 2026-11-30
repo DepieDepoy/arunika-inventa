@@ -42,7 +42,21 @@ class Company extends Model
 
     protected $casts = [
         'disposal_requires_approval' => 'boolean',
+        'approval_flows' => 'array',
     ];
+
+    /**
+     * ID level minimal per tahap untuk proses tertentu (mis. 'disposal').
+     * Kosong = approval berjenjang tidak dipakai untuk proses itu.
+     *
+     * @return array<int, int>
+     */
+    public function approvalSteps(string $process): array
+    {
+        $steps = $this->approval_flows[$process]['steps'] ?? [];
+
+        return array_values(array_filter(array_map('intval', (array) $steps)));
+    }
 
     /** Penghapusan aset harus diajukan & disetujui dulu (diatur admin di Profil Perusahaan). */
     public function requiresDisposalApproval(): bool

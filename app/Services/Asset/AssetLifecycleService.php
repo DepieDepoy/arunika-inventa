@@ -242,12 +242,19 @@ class AssetLifecycleService
         $value = $this->valuation($asset, $date, $proceeds);
         [$documentPath, $documentName] = $this->storeDocument($asset, $document);
 
+        // Approval berjenjang (fitur paket): penyetuju ditentukan dari rantai atasan pengaju.
+        // Bila tidak ada satu pun penyetuju yang ditemukan, kembali ke approval biasa (berdasarkan hak akses).
+        $company = $asset->company()->first();
+        $resolved = $company && $this->chain()->enabledFor($company, 'disposal')
+            ? $this->chain()->resolve($by, $company->approvalSteps('disposal'))
+            : [];
+
         try {
-            $request = DB::transaction(function () use ($asset, $type, $date, $proceeds, $notes, $value, $documentPath, $documentName, $by) {
+            $request = DB::transaction(function () use ($asset, $type, $date, $proceeds, $notes, $value, $documentPath, $documentName, $by, $resolved) {
                 // Kunci baris perusahaan agar nomor pengajuan tidak dobel.
                 DB::table('companies')->where('id', $asset->company_id)->lockForUpdate()->value('id');
 
-                return AssetDisposalRequest::create([
+                $request = AssetDisposalRequest::create([
                     'company_id' => $asset->company_id,
                     'asset_id' => $asset->id,
                     'request_no' => $this->nextRequestNo((int) $asset->company_id),
@@ -261,6 +268,12 @@ class AssetLifecycleService
                     'status' => AssetDisposalRequest::STATUS_PENDING,
                     'requested_by' => $by->id,
                 ]);
+
+                if ($resolved) {
+                    $this->chain()->start($request, (int) $asset->company_id, $resolved);
+                }
+
+                return $request;
             });
         } catch (\Throwable $e) {
             if ($documentPath) {
@@ -270,7 +283,11 @@ class AssetLifecycleService
             throw $e;
         }
 
-        $this->notifyApprovers($request, $by);
+        if ($resolved) {
+            $this->notifyStepApprover($request, $by);
+        } else {
+            $this->notifyApprovers($request, $by);
+        }
 
         return $request;
     }
@@ -279,11 +296,21 @@ class AssetLifecycleService
      * Setujui pengajuan: aset dihapuskan sekarang dengan proses yang sama seperti penghapusan langsung.
      * Nilai buku dihitung ulang pada tanggal penghapusan yang diajukan.
      */
-    public function approveDisposalRequest(AssetDisposalRequest $request, User $approver, ?string $note = null): AssetDisposal
+    public function approveDisposalRequest(AssetDisposalRequest $request, User $approver, ?string $note = null): ?AssetDisposal
     {
-        $disposal = DB::transaction(function () use ($request, $approver, $note) {
+        $forwarded = false;
+
+        $disposal = DB::transaction(function () use ($request, $approver, $note, &$forwarded) {
             $request = AssetDisposalRequest::query()->withoutGlobalScopes()->whereKey($request->id)->lockForUpdate()->firstOrFail();
             $this->ensureDecidable($request, $approver);
+
+            // Approval berjenjang: hanya penyetuju tahap berjalan; bila masih ada tahap berikutnya,
+            // pengajuan diteruskan dan aset belum dihapuskan.
+            if ($this->chain()->hasSteps($request) && $this->chain()->approveCurrent($request, $approver, $note)) {
+                $forwarded = true;
+
+                return null;
+            }
 
             $asset = Asset::query()->withoutGlobalScopes()->whereKey($request->asset_id)->firstOrFail();
 
@@ -309,6 +336,12 @@ class AssetLifecycleService
             return $disposal;
         });
 
+        if ($forwarded) {
+            $this->notifyStepApprover($request->fresh(), $approver);
+
+            return null;
+        }
+
         $this->notifyRequester($request->fresh(), true);
 
         return $disposal;
@@ -325,6 +358,10 @@ class AssetLifecycleService
         $request = DB::transaction(function () use ($request, $approver, $note) {
             $request = AssetDisposalRequest::query()->withoutGlobalScopes()->whereKey($request->id)->lockForUpdate()->firstOrFail();
             $this->ensureDecidable($request, $approver);
+
+            if ($this->chain()->hasSteps($request)) {
+                $this->chain()->rejectCurrent($request, $approver, $note);
+            }
 
             $request->update([
                 'status' => AssetDisposalRequest::STATUS_REJECTED,
@@ -352,11 +389,15 @@ class AssetLifecycleService
             throw ValidationException::withMessages(['request' => 'Hanya pengaju yang bisa menarik pengajuan ini.']);
         }
 
-        $request->update([
-            'status' => AssetDisposalRequest::STATUS_WITHDRAWN,
-            'decided_by' => $by->id,
-            'decided_at' => now(),
-        ]);
+        DB::transaction(function () use ($request, $by) {
+            $request->update([
+                'status' => AssetDisposalRequest::STATUS_WITHDRAWN,
+                'decided_by' => $by->id,
+                'decided_at' => now(),
+            ]);
+
+            $this->chain()->cancelOpen($request);
+        });
 
         return $request;
     }
@@ -371,6 +412,17 @@ class AssetLifecycleService
         if ((int) $request->requested_by === (int) $approver->id) {
             throw ValidationException::withMessages(['request' => 'Pengajuan Anda sendiri harus diputuskan oleh pengguna lain yang berhak menyetujui.']);
         }
+
+        // Tanpa approval berjenjang: hanya pemilik hak "Menyetujui penghapusan aset".
+        // (Dengan approval berjenjang, penyetuju dicek per tahap di ApprovalChain.)
+        if (!$this->chain()->hasSteps($request) && !$approver->hasPermission('asset.dispose_approve')) {
+            throw ValidationException::withMessages(['request' => 'Anda tidak memiliki hak untuk menyetujui pengajuan ini.']);
+        }
+    }
+
+    protected function chain(): \App\Services\Approval\ApprovalChain
+    {
+        return app(\App\Services\Approval\ApprovalChain::class);
     }
 
     protected function cleanNote(?string $note): ?string
@@ -439,6 +491,31 @@ class AssetLifecycleService
             }
         } catch (\Throwable $e) {
             // Notifikasi gagal tidak boleh membatalkan pengajuan.
+            report($e);
+        }
+    }
+
+    /** Approval berjenjang: hanya penyetuju tahap yang sedang berjalan yang diberi tahu. */
+    protected function notifyStepApprover(AssetDisposalRequest $request, User $by): void
+    {
+        try {
+            $step = $this->chain()->current($request);
+            $user = $step?->approver;
+            if (!$user) {
+                return;
+            }
+
+            $asset = Asset::query()->withoutGlobalScopes()->find($request->asset_id);
+            $params = ['no' => $request->request_no, 'asset' => $asset?->asset_name ?? '-', 'code' => $asset?->asset_code ?? '-', 'by' => $request->requester?->name ?? $by->name, 'type' => $request->typeLabel()];
+
+            $user->notify(new \App\Notifications\GlobalNotification(
+                type: 'asset_disposal_request',
+                title: \App\Support\NotificationText::make('Pengajuan penghapusan aset :no', $params),
+                message: \App\Support\NotificationText::make(':by mengajukan penghapusan :asset (:code) karena :type. Mohon disetujui atau ditolak.', $params),
+                url: route('approvals.index', [], false),
+                extra: ['request_id' => $request->id, 'step' => $step->step_no],
+            ));
+        } catch (\Throwable $e) {
             report($e);
         }
     }

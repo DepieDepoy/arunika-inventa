@@ -215,6 +215,79 @@ class CustomerController extends Controller
             : "{$company->company_name} aktif kembali.");
     }
 
+    /**
+     * Berikan paket tanpa pembayaran (akun internal Vasetra untuk pengujian / demo,
+     * atau kompensasi). Tidak dihitung sebagai pendapatan; status pelanggan tetap "Trial".
+     * Selama berlaku, paket ini menimpa paket lain (priority 1).
+     */
+    public function grantPlan(Request $request, Company $company): RedirectResponse
+    {
+        $data = $request->validate([
+            'plan_id' => ['required', 'integer', 'exists:plans,id'],
+            'days' => ['required', 'integer', 'min:1', 'max:366'],
+            'note' => ['required', 'string', 'min:3', 'max:200'],
+        ], ['note.required' => 'Catatan wajib diisi (mis. akun testing internal).']);
+
+        $plan = Plan::query()->findOrFail($data['plan_id']);
+        $end = today()->addDays((int) $data['days'] - 1);
+
+        DB::transaction(function () use ($company, $plan, $end) {
+            // Paket gratis sebelumnya yang masih berjalan diakhiri.
+            Subscription::query()->where('company_id', $company->id)->where('billing_cycle', 'complimentary')
+                ->where('status', 'active')->update(['status' => 'cancelled', 'updated_at' => now()]);
+
+            Subscription::create([
+                'company_id' => $company->id,
+                'plan_id' => $plan->id,
+                'kind' => 'regular',
+                'priority' => 1,
+                'billing_cycle' => 'complimentary',
+                'price' => 0,
+                'discount_amount' => 0,
+                'total_price' => 0,
+                'base_storage_bytes' => (int) $plan->max_storage_bytes,
+                'storage_addon_bytes' => 0,
+                'total_storage_bytes' => (int) $plan->max_storage_bytes,
+                'start_date' => today(),
+                'end_date' => $end,
+                'status' => 'active',
+                'payment_status' => 'paid',
+            ]);
+
+            $expired = $company->expired_at ? \Illuminate\Support\Carbon::parse($company->expired_at) : null;
+            $company->forceFill([
+                'subscription_status' => 'active',
+                'expired_at' => $expired && $expired->gt($end) ? $expired : $end,
+            ])->save();
+        });
+
+        \App\Support\PlanFeatures::flush();
+
+        BackofficeAudit::log(
+            'customer.plan_granted',
+            "Memberikan paket {$plan->plan_name} gratis ke {$company->company_name} s/d {$end->format('d M Y')}: {$data['note']}",
+            null,
+            ['plan' => $plan->plan_code, 'end_date' => $end->toDateString(), 'note' => $data['note']]
+        );
+
+        return back()->with('success', "Paket {$plan->plan_name} aktif untuk {$company->company_name} sampai {$end->locale('id')->translatedFormat('d M Y')} (tanpa tagihan).");
+    }
+
+    public function revokePlan(Company $company): RedirectResponse
+    {
+        $count = Subscription::query()->where('company_id', $company->id)->where('billing_cycle', 'complimentary')
+            ->where('status', 'active')->update(['status' => 'cancelled', 'updated_at' => now()]);
+
+        if (!$count) {
+            return back()->withErrors(['plan_id' => 'Tidak ada paket gratis yang sedang berjalan.']);
+        }
+
+        \App\Support\PlanFeatures::flush();
+        BackofficeAudit::log('customer.plan_revoked', "Menghentikan paket gratis {$company->company_name}");
+
+        return back()->with('success', 'Paket gratis dihentikan. Perusahaan kembali ke paket sebelumnya (bila masih berlaku).');
+    }
+
     public function refreshStorage(Company $company): RedirectResponse
     {
         $this->directory->storageUsed($company->id, true);
