@@ -45,6 +45,8 @@ class AssetDisposal extends Model
         'document_path',
         'document_name',
         'created_by',
+        'approved_by',
+        'approved_at',
         'cancelled_at',
         'cancelled_by',
         'cancel_reason',
@@ -57,7 +59,14 @@ class AssetDisposal extends Model
         'proceeds' => 'decimal:2',
         'gain_loss' => 'decimal:2',
         'cancelled_at' => 'datetime',
+        'approved_at' => 'datetime',
     ];
+
+    /** Yang menyetujui (NULL = dihapuskan langsung tanpa approval). */
+    public function approver(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
 
     public function auditLabel(): ?string
     {

@@ -84,6 +84,15 @@
                             <textarea name="address" id="cpAddress" class="form-control" rows="3" maxlength="500" placeholder="Alamat kantor yang tampil di laporan cetak">{{ old('address', $company->address) }}</textarea>
                         </div>
 
+                        <div class="mt-4 p-3 rounded-3" style="background:var(--bs-tertiary-bg, #f4f7fb)">
+                            <div class="fw-bold mb-1"><i class="bi bi-shield-check me-1"></i>{{ __('Persetujuan (approval)') }}</div>
+                            <div class="form-check form-switch">
+                                <input class="form-check-input" type="checkbox" role="switch" name="disposal_requires_approval" value="1" id="cpDisposalApproval" @checked(old('disposal_requires_approval', $company->disposal_requires_approval))>
+                                <label class="form-check-label" for="cpDisposalApproval">{{ __('Penghapusan aset wajib disetujui') }}</label>
+                            </div>
+                            <div class="cp-help mt-1">{{ __('Bila aktif, penghapusan aset (rusak, hilang, dijual, dihibahkan) diajukan dulu dan baru berlaku setelah disetujui pengguna yang punya hak "Menyetujui penghapusan aset" (Administrator otomatis punya). Pengaju tidak bisa menyetujui pengajuannya sendiri, jadi minimal perlu 2 orang. Perubahan pengaturan ini tercatat di Audit Trail.') }}</div>
+                        </div>
+
                         <div class="d-flex justify-content-end mt-4">
                             <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i> {{ __('Simpan profil') }}</button>
                         </div>

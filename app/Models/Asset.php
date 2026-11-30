@@ -297,6 +297,14 @@ class Asset extends Model
         return $this->hasMany(AssetDisposal::class)->latest('id');
     }
 
+    /** Pengajuan penghapusan yang masih menunggu persetujuan (bila approval aktif). */
+    public function pendingDisposalRequest()
+    {
+        return $this->hasOne(AssetDisposalRequest::class)
+            ->where('status', AssetDisposalRequest::STATUS_PENDING)
+            ->latestOfMany();
+    }
+
     /** Penghapusan yang berlaku (belum dibatalkan). */
     public function activeDisposal()
     {

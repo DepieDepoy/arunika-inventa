@@ -5,6 +5,7 @@ namespace App\Services\Asset;
 use App\Models\Asset;
 use App\Models\AssetAssignment;
 use App\Models\AssetDisposal;
+use App\Models\AssetDisposalRequest;
 use App\Models\AssetLocationHistory;
 use App\Models\Maintenance;
 use App\Models\MaintenanceRequest;
@@ -123,8 +124,75 @@ class AssetLifecycleService
 
     /**
      * @param  array{disposal_type: string, disposal_date: string, proceeds?: float|int|string|null, notes?: ?string}  $data
+     * @param  array{stored_document?: array{0: ?string, 1: ?string}, created_by?: ?int, approved_by?: ?int}  $options
+     *         Dipakai saat pengajuan disetujui: berita acara yang sudah tersimpan, pengaju, dan penyetuju.
      */
-    public function dispose(Asset $asset, array $data, ?UploadedFile $document, User $by): AssetDisposal
+    public function dispose(Asset $asset, array $data, ?UploadedFile $document, User $by, array $options = []): AssetDisposal
+    {
+        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes] = $this->validatedDisposal($asset, $data);
+
+        $value = $this->valuation($asset, $date, $proceeds);
+        $storedByRequest = array_key_exists('stored_document', $options);
+        [$documentPath, $documentName] = $storedByRequest ? $options['stored_document'] : $this->storeDocument($asset, $document);
+        $createdBy = array_key_exists('created_by', $options) ? ($options['created_by'] ?? $by->id) : $by->id;
+        $approvedBy = $options['approved_by'] ?? null;
+
+        try {
+            return DB::transaction(function () use ($asset, $type, $date, $notes, $value, $documentPath, $documentName, $by, $createdBy, $approvedBy) {
+                $asset = Asset::query()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
+                $this->ensureNotDisposed($asset);
+
+                $disposal = AssetDisposal::create([
+                    'company_id' => $asset->company_id,
+                    'asset_id' => $asset->id,
+                    'disposal_type' => $type,
+                    'disposal_date' => $date,
+                    'purchase_price' => $value['purchase_price'],
+                    'book_value' => $value['book_value'],
+                    'proceeds' => $value['proceeds'],
+                    'gain_loss' => $value['gain_loss'],
+                    'holder_user_id' => $asset->responsible_user_id,
+                    'previous_location' => $asset->location,
+                    'previous_status' => in_array((int) $asset->status, [Asset::STATUS_INACTIVE, Asset::STATUS_ACTIVE], true) ? (int) $asset->status : Asset::STATUS_ACTIVE,
+                    'notes' => $notes,
+                    'document_path' => $documentPath,
+                    'document_name' => $documentName,
+                    'created_by' => $createdBy,
+                    'approved_by' => $approvedBy,
+                    'approved_at' => $approvedBy ? now() : null,
+                ]);
+
+                $reason = 'Aset dihapuskan: ' . $disposal->typeLabel();
+
+                $this->closeAssignment($asset, $date, $reason, $by);
+                $this->closeMaintenance($asset, $reason, $by);
+
+                $asset->update([
+                    'status' => Asset::STATUS_DISPOSED,
+                    'disposed_at' => $date,
+                    'responsible_user_id' => null,
+                    'next_maintenance_date' => null,
+                ]);
+
+                return $disposal;
+            });
+        } catch (\Throwable $e) {
+            // Transaksi gagal: jangan tinggalkan file berita acara tanpa data
+            // (kecuali file milik pengajuan, yang tetap dipakai pengajuan itu).
+            if ($documentPath && !$storedByRequest) {
+                @unlink(storage_path('app/public/' . $documentPath));
+            }
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Aturan data penghapusan (dipakai penghapusan langsung & pengajuan).
+     *
+     * @return array{type: string, date: Carbon, proceeds: float, notes: ?string}
+     */
+    protected function validatedDisposal(Asset $asset, array $data): array
     {
         $this->ensureNotDisposed($asset);
 
@@ -151,53 +219,254 @@ class AssetLifecycleService
             throw ValidationException::withMessages(['notes' => 'Jelaskan alasan penghapusan pada catatan.']);
         }
 
+        return ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes];
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PENGAJUAN PENGHAPUSAN (bila perusahaan mengaktifkan approval)
+    |--------------------------------------------------------------------------
+    */
+
+    /**
+     * Ajukan penghapusan. Aset belum berubah sampai pengajuan disetujui.
+     */
+    public function requestDisposal(Asset $asset, array $data, ?UploadedFile $document, User $by): AssetDisposalRequest
+    {
+        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes] = $this->validatedDisposal($asset, $data);
+
+        if (AssetDisposalRequest::query()->withoutGlobalScopes()->where('asset_id', $asset->id)->pending()->exists()) {
+            throw ValidationException::withMessages(['asset' => 'Aset ini sudah punya pengajuan penghapusan yang menunggu persetujuan.']);
+        }
+
         $value = $this->valuation($asset, $date, $proceeds);
         [$documentPath, $documentName] = $this->storeDocument($asset, $document);
 
         try {
-            return DB::transaction(function () use ($asset, $type, $date, $notes, $value, $documentPath, $documentName, $by) {
-                $asset = Asset::query()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
-                $this->ensureNotDisposed($asset);
+            $request = DB::transaction(function () use ($asset, $type, $date, $proceeds, $notes, $value, $documentPath, $documentName, $by) {
+                // Kunci baris perusahaan agar nomor pengajuan tidak dobel.
+                DB::table('companies')->where('id', $asset->company_id)->lockForUpdate()->value('id');
 
-                $disposal = AssetDisposal::create([
+                return AssetDisposalRequest::create([
                     'company_id' => $asset->company_id,
                     'asset_id' => $asset->id,
+                    'request_no' => $this->nextRequestNo((int) $asset->company_id),
                     'disposal_type' => $type,
                     'disposal_date' => $date,
-                    'purchase_price' => $value['purchase_price'],
+                    'proceeds' => $proceeds,
                     'book_value' => $value['book_value'],
-                    'proceeds' => $value['proceeds'],
-                    'gain_loss' => $value['gain_loss'],
-                    'holder_user_id' => $asset->responsible_user_id,
-                    'previous_location' => $asset->location,
-                    'previous_status' => in_array((int) $asset->status, [Asset::STATUS_INACTIVE, Asset::STATUS_ACTIVE], true) ? (int) $asset->status : Asset::STATUS_ACTIVE,
                     'notes' => $notes,
                     'document_path' => $documentPath,
                     'document_name' => $documentName,
-                    'created_by' => $by->id,
+                    'status' => AssetDisposalRequest::STATUS_PENDING,
+                    'requested_by' => $by->id,
                 ]);
-
-                $reason = 'Aset dihapuskan: ' . $disposal->typeLabel();
-
-                $this->closeAssignment($asset, $date, $reason, $by);
-                $this->closeMaintenance($asset, $reason, $by);
-
-                $asset->update([
-                    'status' => Asset::STATUS_DISPOSED,
-                    'disposed_at' => $date,
-                    'responsible_user_id' => null,
-                    'next_maintenance_date' => null,
-                ]);
-
-                return $disposal;
             });
         } catch (\Throwable $e) {
-            // Transaksi gagal: jangan tinggalkan file berita acara tanpa data.
             if ($documentPath) {
                 @unlink(storage_path('app/public/' . $documentPath));
             }
 
             throw $e;
+        }
+
+        $this->notifyApprovers($request, $by);
+
+        return $request;
+    }
+
+    /**
+     * Setujui pengajuan: aset dihapuskan sekarang dengan proses yang sama seperti penghapusan langsung.
+     * Nilai buku dihitung ulang pada tanggal penghapusan yang diajukan.
+     */
+    public function approveDisposalRequest(AssetDisposalRequest $request, User $approver, ?string $note = null): AssetDisposal
+    {
+        $disposal = DB::transaction(function () use ($request, $approver, $note) {
+            $request = AssetDisposalRequest::query()->withoutGlobalScopes()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $this->ensureDecidable($request, $approver);
+
+            $asset = Asset::query()->withoutGlobalScopes()->whereKey($request->asset_id)->firstOrFail();
+
+            $disposal = $this->dispose($asset, [
+                'disposal_type' => $request->disposal_type,
+                'disposal_date' => $request->disposal_date->toDateString(),
+                'proceeds' => (float) $request->proceeds,
+                'notes' => $request->notes,
+            ], null, $approver, [
+                'stored_document' => [$request->document_path, $request->document_name],
+                'created_by' => $request->requested_by,
+                'approved_by' => $approver->id,
+            ]);
+
+            $request->update([
+                'status' => AssetDisposalRequest::STATUS_APPROVED,
+                'decided_by' => $approver->id,
+                'decided_at' => now(),
+                'decision_note' => $this->cleanNote($note),
+                'asset_disposal_id' => $disposal->id,
+            ]);
+
+            return $disposal;
+        });
+
+        $this->notifyRequester($request->fresh(), true);
+
+        return $disposal;
+    }
+
+    public function rejectDisposalRequest(AssetDisposalRequest $request, User $approver, string $note): AssetDisposalRequest
+    {
+        $note = $this->cleanNote($note);
+
+        if ($note === null || mb_strlen($note) < 5) {
+            throw ValidationException::withMessages(['decision_note' => 'Alasan penolakan wajib diisi (minimal 5 karakter).']);
+        }
+
+        $request = DB::transaction(function () use ($request, $approver, $note) {
+            $request = AssetDisposalRequest::query()->withoutGlobalScopes()->whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $this->ensureDecidable($request, $approver);
+
+            $request->update([
+                'status' => AssetDisposalRequest::STATUS_REJECTED,
+                'decided_by' => $approver->id,
+                'decided_at' => now(),
+                'decision_note' => $note,
+            ]);
+
+            return $request;
+        });
+
+        $this->notifyRequester($request, false);
+
+        return $request;
+    }
+
+    /** Pengaju menarik kembali pengajuannya sebelum diputuskan. */
+    public function withdrawDisposalRequest(AssetDisposalRequest $request, User $by): AssetDisposalRequest
+    {
+        if (!$request->isPending()) {
+            throw ValidationException::withMessages(['request' => 'Pengajuan ini sudah diputuskan sehingga tidak bisa ditarik.']);
+        }
+
+        if ((int) $request->requested_by !== (int) $by->id) {
+            throw ValidationException::withMessages(['request' => 'Hanya pengaju yang bisa menarik pengajuan ini.']);
+        }
+
+        $request->update([
+            'status' => AssetDisposalRequest::STATUS_WITHDRAWN,
+            'decided_by' => $by->id,
+            'decided_at' => now(),
+        ]);
+
+        return $request;
+    }
+
+    protected function ensureDecidable(AssetDisposalRequest $request, User $approver): void
+    {
+        if (!$request->isPending()) {
+            throw ValidationException::withMessages(['request' => 'Pengajuan ini sudah diputuskan sebelumnya.']);
+        }
+
+        // Prinsip 4 mata: pengaju tidak boleh menyetujui pengajuannya sendiri.
+        if ((int) $request->requested_by === (int) $approver->id) {
+            throw ValidationException::withMessages(['request' => 'Pengajuan Anda sendiri harus diputuskan oleh pengguna lain yang berhak menyetujui.']);
+        }
+    }
+
+    protected function cleanNote(?string $note): ?string
+    {
+        $note = $note !== null ? trim($note) : '';
+
+        return $note === '' ? null : Str::limit($note, 490, '');
+    }
+
+    /** Nomor pengajuan per perusahaan: PH-YYYYMM-0001. */
+    protected function nextRequestNo(int $companyId): string
+    {
+        $prefix = 'PH-' . now()->format('Ym') . '-';
+        $last = AssetDisposalRequest::query()->withoutGlobalScopes()
+            ->where('company_id', $companyId)
+            ->where('request_no', 'like', $prefix . '%')
+            ->orderByDesc('request_no')
+            ->value('request_no');
+
+        $next = $last ? ((int) substr($last, strlen($prefix))) + 1 : 1;
+
+        return $prefix . str_pad((string) $next, 4, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Pengguna yang boleh memutuskan pengajuan: punya hak asset.dispose_approve,
+     * aktif, bisa mengakses cabang aset, dan bukan pengaju.
+     */
+    public function approversFor(AssetDisposalRequest $request): \Illuminate\Support\Collection
+    {
+        $asset = Asset::query()->withoutGlobalScopes()->find($request->asset_id);
+
+        return User::query()
+            ->where('company_id', $request->company_id)
+            ->where('status', 1)
+            ->where('id', '!=', $request->requested_by)
+            ->whereHas('role', fn ($r) => $r->where('status', 1)->where(fn ($w) => $w
+                ->where('role_code', 'administrator')
+                ->orWhereHas('permissions', fn ($p) => $p->where('permission_code', 'asset.dispose_approve'))))
+            ->get()
+            ->filter(function (User $user) use ($asset) {
+                if (!$user->hasPermission('asset.dispose_approve')) {
+                    return false;
+                }
+                $branches = \App\Support\BranchAccess::accessibleBranchIds($user);
+
+                return $branches === null || ($asset && in_array((int) $asset->branch_id, $branches, true));
+            })
+            ->values();
+    }
+
+    protected function notifyApprovers(AssetDisposalRequest $request, User $by): void
+    {
+        try {
+            $asset = $request->asset;
+            $params = ['no' => $request->request_no, 'asset' => $asset?->asset_name ?? '-', 'code' => $asset?->asset_code ?? '-', 'by' => $by->name, 'type' => $request->typeLabel()];
+
+            foreach ($this->approversFor($request) as $user) {
+                $user->notify(new \App\Notifications\GlobalNotification(
+                    type: 'asset_disposal_request',
+                    title: \App\Support\NotificationText::make('Pengajuan penghapusan aset :no', $params),
+                    message: \App\Support\NotificationText::make(':by mengajukan penghapusan :asset (:code) karena :type. Mohon disetujui atau ditolak.', $params),
+                    url: route('assets.disposals.requests', [], false),
+                    extra: ['request_id' => $request->id],
+                ));
+            }
+        } catch (\Throwable $e) {
+            // Notifikasi gagal tidak boleh membatalkan pengajuan.
+            report($e);
+        }
+    }
+
+    protected function notifyRequester(AssetDisposalRequest $request, bool $approved): void
+    {
+        try {
+            $requester = $request->requester;
+            if (!$requester || (int) $requester->id === (int) $request->decided_by) {
+                return;
+            }
+
+            $asset = $request->asset;
+            $params = ['no' => $request->request_no, 'asset' => $asset?->asset_name ?? '-', 'by' => $request->decider?->name ?? '-', 'note' => $request->decision_note ?? '-'];
+
+            $requester->notify(new \App\Notifications\GlobalNotification(
+                type: 'asset_disposal_request',
+                title: $approved
+                    ? \App\Support\NotificationText::make('Penghapusan aset disetujui')
+                    : \App\Support\NotificationText::make('Penghapusan aset ditolak'),
+                message: $approved
+                    ? \App\Support\NotificationText::make('Pengajuan :no untuk :asset disetujui oleh :by. Aset sudah dihapuskan.', $params)
+                    : \App\Support\NotificationText::make('Pengajuan :no untuk :asset ditolak oleh :by. Alasan: :note', $params),
+                url: $asset ? route('assets.show', ['id' => encryptId($asset->id), 'tab' => 'disposal'], false) : route('assets.disposals.requests', [], false),
+                extra: ['request_id' => $request->id],
+            ));
+        } catch (\Throwable $e) {
+            report($e);
         }
     }
 

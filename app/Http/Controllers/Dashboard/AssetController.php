@@ -2887,6 +2887,9 @@ public function update(Request $request)
         $locationHistories = $asset->locationHistories()->with('creator:id,name')->limit(20)->get();
         $disposals = $asset->disposals()->with(['creator:id,name', 'holder:id,name', 'canceller:id,name'])->get();
         $activeDisposal = $disposals->first(fn ($d) => !$d->isCancelled());
+        // Approval penghapusan (opsional per perusahaan).
+        $disposalApprovalOn = (bool) Auth::user()->company?->requiresDisposalApproval();
+        $pendingDisposal = $asset->pendingDisposalRequest()->with('requester:id,name')->first();
         $warranty = $asset->warrantyStatus();
         $knownLocations = auth()->user()->hasPermission('asset.move')
             ? app(\App\Services\Asset\AssetLifecycleService::class)->knownLocations($companyId)
@@ -2896,7 +2899,8 @@ public function update(Request $request)
             'dashboard.asset.show',
             compact(
                 'asset', 'assignments', 'maintenances', 'maintenanceStats', 'bookValue',
-                'locationHistories', 'disposals', 'activeDisposal', 'warranty', 'knownLocations'
+                'locationHistories', 'disposals', 'activeDisposal', 'warranty', 'knownLocations',
+                'disposalApprovalOn', 'pendingDisposal'
             )
         );
     }

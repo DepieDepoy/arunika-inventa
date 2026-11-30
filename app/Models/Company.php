@@ -40,6 +40,16 @@ class Company extends Model
         'expired_at',
     ];
 
+    protected $casts = [
+        'disposal_requires_approval' => 'boolean',
+    ];
+
+    /** Penghapusan aset harus diajukan & disetujui dulu (diatur admin di Profil Perusahaan). */
+    public function requiresDisposalApproval(): bool
+    {
+        return (bool) $this->disposal_requires_approval;
+    }
+
     /**
      * Relasi ke user.
      */

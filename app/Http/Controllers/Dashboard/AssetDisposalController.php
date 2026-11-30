@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Dashboard;
 use App\Http\Controllers\Controller;
 use App\Models\Asset;
 use App\Models\AssetDisposal;
+use App\Models\AssetDisposalRequest;
 use App\Services\Asset\AssetLifecycleService;
 use App\Services\Reports\SpreadsheetExporter;
 use Carbon\CarbonImmutable;
@@ -81,6 +82,8 @@ class AssetDisposalController extends Controller
             'to' => $to,
             'types' => AssetDisposal::TYPES,
             'periods' => self::PERIODS,
+            'pendingRequests' => AssetDisposalRequest::query()->where('company_id', Auth::user()->company_id)->pending()->count(),
+            'approvalOn' => (bool) Auth::user()->company?->requiresDisposalApproval(),
         ]);
     }
 
@@ -192,6 +195,19 @@ class AssetDisposalController extends Controller
             'confirm.accepted' => 'Centang konfirmasi bahwa data penghapusan sudah benar.',
         ]);
 
+        // Approval aktif: penghapusan diajukan dulu, aset belum berubah sampai disetujui.
+        if (Auth::user()->company?->requiresDisposalApproval()) {
+            try {
+                $pending = $this->lifecycle->requestDisposal($asset, $validated, $request->file('document'), Auth::user());
+            } catch (ValidationException $e) {
+                return back()->withInput()->with('error', collect($e->errors())->flatten()->first());
+            }
+
+            return redirect()
+                ->route('assets.show', $id)
+                ->with('success', __('Pengajuan penghapusan :p1 terkirim dan menunggu persetujuan. Aset tetap aktif sampai disetujui.', ['p1' => $pending->request_no]));
+        }
+
         try {
             $disposal = $this->lifecycle->dispose($asset, $validated, $request->file('document'), Auth::user());
         } catch (ValidationException $e) {
@@ -201,6 +217,87 @@ class AssetDisposalController extends Controller
         return redirect()
             ->route('assets.show', $id)
             ->with('success', 'Aset berhasil dihapuskan (' . strtolower($disposal->typeLabel()) . '). Riwayatnya tetap tersimpan.');
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | PENGAJUAN PENGHAPUSAN (APPROVAL)
+    |--------------------------------------------------------------------------
+    */
+
+    public function requests(Request $request): View
+    {
+        $status = (string) $request->query('status', AssetDisposalRequest::STATUS_PENDING);
+        $status = array_key_exists($status, AssetDisposalRequest::STATUSES) || $status === 'all' ? $status : AssetDisposalRequest::STATUS_PENDING;
+        $companyId = Auth::user()->company_id;
+
+        $base = AssetDisposalRequest::query()->where('company_id', $companyId);
+
+        return view('dashboard.asset.disposals.requests', [
+            'requests' => (clone $base)
+                ->when($status !== 'all', fn ($q) => $q->where('status', $status))
+                ->with(['asset:id,asset_code,asset_name,location,purchase_price,branch_id', 'requester:id,name', 'decider:id,name'])
+                ->orderByRaw("status = 'pending' DESC")
+                ->latest('id')
+                ->paginate(20)
+                ->withQueryString(),
+            'counts' => (clone $base)->selectRaw('status, COUNT(*) as n')->groupBy('status')->pluck('n', 'status'),
+            'status' => $status,
+            'statuses' => AssetDisposalRequest::STATUSES,
+            'approvalOn' => (bool) Auth::user()->company?->requiresDisposalApproval(),
+            'canApprove' => Auth::user()->hasPermission('asset.dispose_approve'),
+        ]);
+    }
+
+    public function approve(Request $request, int $disposalRequest): RedirectResponse
+    {
+        $pending = $this->disposalRequest($disposalRequest);
+        $note = $request->validate(['decision_note' => ['nullable', 'string', 'max:500']])['decision_note'] ?? null;
+
+        try {
+            $this->lifecycle->approveDisposalRequest($pending, Auth::user(), $note);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', __('Pengajuan :p1 disetujui. :p2 sudah dihapuskan.', ['p1' => $pending->request_no, 'p2' => $pending->asset?->asset_name]));
+    }
+
+    public function reject(Request $request, int $disposalRequest): RedirectResponse
+    {
+        $pending = $this->disposalRequest($disposalRequest);
+        $note = (string) $request->validate(
+            ['decision_note' => ['required', 'string', 'min:5', 'max:500']],
+            ['decision_note.required' => __('Alasan penolakan wajib diisi.'), 'decision_note.min' => __('Alasan penolakan minimal 5 karakter.')]
+        )['decision_note'];
+
+        try {
+            $this->lifecycle->rejectDisposalRequest($pending, Auth::user(), $note);
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', __('Pengajuan :p1 ditolak. Aset tetap aktif.', ['p1' => $pending->request_no]));
+    }
+
+    public function withdraw(int $disposalRequest): RedirectResponse
+    {
+        $pending = $this->disposalRequest($disposalRequest);
+
+        try {
+            $this->lifecycle->withdrawDisposalRequest($pending, Auth::user());
+        } catch (ValidationException $e) {
+            return back()->with('error', collect($e->errors())->flatten()->first());
+        }
+
+        return back()->with('success', __('Pengajuan :p1 ditarik.', ['p1' => $pending->request_no]));
+    }
+
+    protected function disposalRequest(int $id): AssetDisposalRequest
+    {
+        return AssetDisposalRequest::query()
+            ->where('company_id', Auth::user()->company_id)
+            ->findOrFail($id);
     }
 
     public function cancel(Request $request, int $disposal): RedirectResponse

@@ -148,14 +148,38 @@
                 <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#printQrModal" onclick="generateAssetQr()">
                     <i class="bi bi-qr-code me-1"></i> {{ __('Cetak QR') }}
                 </button>
-                @if($canDispose)
+                @if($canDispose && !$pendingDisposal)
                     <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#disposeModal" title="{{ __('Rusak, hilang, dijual, dihibahkan, dikembalikan ke vendor') }}">
-                        <i class="bi bi-archive me-1"></i> {{ __('Hapuskan') }}
+                        <i class="bi bi-archive me-1"></i> {{ $disposalApprovalOn ? __('Ajukan penghapusan') : __('Hapuskan') }}
                     </button>
                 @endif
             @endif
         </div>
     </div>
+
+    @if($pendingDisposal && !$disposed)
+        <div class="alert alert-warning d-flex flex-wrap gap-3 align-items-center justify-content-between">
+            <div>
+                <div class="fw-bold"><i class="bi bi-hourglass-split me-1"></i>{{ __('Menunggu persetujuan penghapusan · :p1', ['p1' => $pendingDisposal->request_no]) }}</div>
+                <div class="small">
+                    {{ $pendingDisposal->typeLabel() }} · {{ $pendingDisposal->disposal_date->translatedFormat('d M Y') }}
+                    @if($pendingDisposal->requester) · {{ __('diajukan oleh :p1', ['p1' => $pendingDisposal->requester->name]) }}@endif
+                    · {{ __('Aset tetap aktif sampai disetujui.') }}
+                </div>
+            </div>
+            <div class="d-flex gap-2">
+                @if(auth()->user()->hasPermission('asset.dispose_approve') && (int) $pendingDisposal->requested_by !== (int) auth()->id())
+                    <a href="{{ route('assets.disposals.requests') }}" class="btn btn-sm btn-warning"><i class="bi bi-check2-square me-1"></i>{{ __('Tinjau & putuskan') }}</a>
+                @endif
+                @if($canDispose && (int) $pendingDisposal->requested_by === (int) auth()->id())
+                    <form method="POST" action="{{ route('assets.disposals.requests.withdraw', $pendingDisposal->id) }}" class="m-0" onsubmit="return confirm(@js(__('Tarik pengajuan penghapusan ini?')))">
+                        @csrf
+                        <button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1"></i>{{ __('Tarik pengajuan') }}</button>
+                    </form>
+                @endif
+            </div>
+        </div>
+    @endif
 
     @if($disposed && $activeDisposal)
         @php $gl = $activeDisposal->gain_loss !== null ? (float) $activeDisposal->gain_loss : null; @endphp
@@ -167,6 +191,7 @@
                     <small>
                         {{ $activeDisposal->disposal_date->translatedFormat('d M Y') }}
                         @if($activeDisposal->creator) &middot; dicatat oleh {{ $activeDisposal->creator->name }}@endif
+                        @if($activeDisposal->approver) &middot; {{ __('disetujui oleh :p1', ['p1' => $activeDisposal->approver->name]) }}@endif
                         @if($activeDisposal->holder) &middot; pemegang terakhir {{ $activeDisposal->holder->name }}@endif
                         @if($activeDisposal->previous_location) &middot; lokasi terakhir {{ $activeDisposal->previous_location }}@endif
                     </small>

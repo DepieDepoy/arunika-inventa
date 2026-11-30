@@ -50,10 +50,22 @@
                 <div class="text-muted small">{{ __('Aset yang rusak & dimusnahkan, hilang, dijual, dihibahkan, atau dikembalikan ke vendor · :p1', ['p1' => $periodText]) }}</div>
             </div>
             <div class="d-flex flex-wrap gap-2">
-                <a href="{{ route('assets.disposals.export', request()->query()) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>{{ __('Export Excel') }}</a>
-                <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#pickAssetModal"><i class="bi bi-archive me-1"></i>{{ __('Hapuskan aset') }}</button>
+                <a href="{{ route('assets.disposals.requests') }}" class="btn btn-outline-warning position-relative"><i class="bi bi-hourglass-split me-1"></i>{{ __('Pengajuan') }}
+                    @if($pendingRequests > 0)<span class="badge rounded-pill bg-danger ms-1">{{ $pendingRequests }}</span>@endif
+                </a>
+                @if(auth()->user()->hasPermission('asset.dispose'))
+                    <a href="{{ route('assets.disposals.export', request()->query()) }}" class="btn btn-outline-success"><i class="bi bi-file-earmark-excel me-1"></i>{{ __('Export Excel') }}</a>
+                    <button type="button" class="btn btn-danger" data-bs-toggle="modal" data-bs-target="#pickAssetModal"><i class="bi bi-archive me-1"></i>{{ $approvalOn ? __('Ajukan penghapusan') : __('Hapuskan aset') }}</button>
+                @endif
             </div>
         </div>
+
+        @if($pendingRequests > 0)
+            <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3 mb-0 py-2">
+                <span><i class="bi bi-hourglass-split me-1"></i>{{ __(':p1 pengajuan penghapusan menunggu persetujuan.', ['p1' => $pendingRequests]) }}</span>
+                <a href="{{ route('assets.disposals.requests') }}" class="btn btn-sm btn-warning">{{ __('Lihat pengajuan') }}</a>
+            </div>
+        @endif
 
         <div class="dp-steps mt-3">
             <span><b>1</b> {{ __('Klik') }} <b>{{ __('Hapuskan aset') }}</b> {{ __('& pilih asetnya') }}</span>

@@ -424,6 +424,7 @@
                     auth()->user()->hasPermission('asset.view') ||
                     auth()->user()->hasPermission('asset.import') ||
                     auth()->user()->hasPermission('asset.dispose') ||
+                    auth()->user()->hasPermission('asset.dispose_approve') ||
                     auth()->user()->hasPermission('asset.my') ||
                     auth()->user()->hasPermission('asset_audit.view') ||
                     auth()->user()->hasPermission('asset_audit.scan')
@@ -572,12 +573,18 @@
                             @endif
 
                             {{-- PENGHAPUSAN ASET --}}
-                            @if(auth()->user()->hasPermission('asset.dispose'))
+                            @if(auth()->user()->hasPermission('asset.dispose') || auth()->user()->hasPermission('asset.dispose_approve'))
+                                @php
+                                    // Badge: pengajuan penghapusan yang menunggu keputusan (hanya untuk penyetuju).
+                                    $menuPendingDisposal = auth()->user()->hasPermission('asset.dispose_approve')
+                                        ? \App\Models\AssetDisposalRequest::query()->where('company_id', auth()->user()->company_id)->pending()->where('requested_by', '!=', auth()->id())->count()
+                                        : 0;
+                                @endphp
 
                                 <li class="nav-item">
 
                                     <a class="nav-link {{ request()->routeIs('assets.disposals.*') ? 'active' : '' }}"
-                                       href="{{ route('assets.disposals.index') }}">
+                                       href="{{ $menuPendingDisposal ? route('assets.disposals.requests') : route('assets.disposals.index') }}">
 
                                         <i class="icon">
                                             <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor">
@@ -586,6 +593,7 @@
                                         </i>
 
                                         <span class="item-name">{{ __('Penghapusan') }}</span>
+                                        @if($menuPendingDisposal)<span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $menuPendingDisposal }}</span>@endif
 
                                     </a>
 

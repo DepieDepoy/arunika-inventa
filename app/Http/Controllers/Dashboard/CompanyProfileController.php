@@ -36,6 +36,7 @@ class CompanyProfileController extends Controller
             'address' => ['nullable', 'string', 'max:500'],
             'logo' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'max:2048', 'dimensions:min_width=64,min_height=32,max_width=6000,max_height=6000'],
             'remove_logo' => ['nullable', 'boolean'],
+            'disposal_requires_approval' => ['nullable', 'boolean'],
         ], [
             'company_name.required' => __('Nama perusahaan wajib diisi.'),
             'logo.image' => __('Logo harus berupa gambar.'),
@@ -46,6 +47,8 @@ class CompanyProfileController extends Controller
 
         $company->company_name = trim($data['company_name']);
         $company->address = isset($data['address']) ? trim($data['address']) : null;
+        // Perubahan (lama -> baru) otomatis tercatat di Audit Trail karena model Company diaudit.
+        $company->disposal_requires_approval = $request->boolean('disposal_requires_approval');
         $company->save();
 
         try {

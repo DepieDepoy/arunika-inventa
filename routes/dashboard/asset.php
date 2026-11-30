@@ -256,8 +256,28 @@ Route::prefix('dashboard')
         */
 
         Route::get('/asset-disposals', [AssetDisposalController::class, 'index'])
-            ->middleware('permission:asset.dispose')
+            ->middleware('permission:asset.dispose|asset.dispose_approve')
             ->name('assets.disposals.index');
+
+        // Pengajuan penghapusan (bila approval diaktifkan di Profil Perusahaan).
+        Route::get('/asset-disposals/requests', [AssetDisposalController::class, 'requests'])
+            ->middleware('permission:asset.dispose|asset.dispose_approve')
+            ->name('assets.disposals.requests');
+
+        Route::post('/asset-disposals/requests/{disposalRequest}/approve', [AssetDisposalController::class, 'approve'])
+            ->whereNumber('disposalRequest')
+            ->middleware(['permission:asset.dispose_approve', 'subscription.active'])
+            ->name('assets.disposals.requests.approve');
+
+        Route::post('/asset-disposals/requests/{disposalRequest}/reject', [AssetDisposalController::class, 'reject'])
+            ->whereNumber('disposalRequest')
+            ->middleware(['permission:asset.dispose_approve', 'subscription.active'])
+            ->name('assets.disposals.requests.reject');
+
+        Route::post('/asset-disposals/requests/{disposalRequest}/withdraw', [AssetDisposalController::class, 'withdraw'])
+            ->whereNumber('disposalRequest')
+            ->middleware(['permission:asset.dispose', 'subscription.active'])
+            ->name('assets.disposals.requests.withdraw');
 
         Route::get('/asset-disposals/export', [AssetDisposalController::class, 'export'])
             ->middleware('permission:asset.dispose')

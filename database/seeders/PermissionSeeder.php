@@ -87,6 +87,13 @@ class PermissionSeeder extends Seeder
                 'action'          => 'dispose',
                 'description'     => 'Menghapuskan aset (rusak, hilang, dijual, dihibahkan) & membatalkannya',
             ],
+            [
+                'permission_name' => 'Approve Asset Disposal',
+                'permission_code' => 'asset.dispose_approve',
+                'module'          => 'asset',
+                'action'          => 'dispose_approve',
+                'description'     => 'Menyetujui / menolak pengajuan penghapusan aset (bila approval diaktifkan)',
+            ],
 
 
             // =====================================================

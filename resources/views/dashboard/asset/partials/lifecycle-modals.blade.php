@@ -76,7 +76,7 @@
             @csrf
             <div class="modal-header">
                 <div>
-                    <h5 class="modal-title" id="disposeTitle"><i class="bi bi-archive me-2 text-danger"></i>{{ __('Hapuskan aset') }}</h5>
+                    <h5 class="modal-title" id="disposeTitle"><i class="bi bi-archive me-2 text-danger"></i>{{ ($disposalApprovalOn ?? false) ? __('Ajukan penghapusan aset') : __('Hapuskan aset') }}</h5>
                     <small class="text-muted">{{ $asset->asset_code }} &middot; {{ $asset->asset_name }}</small>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{ __('Tutup') }}"></button>
@@ -137,8 +137,13 @@
                     </div>
                 </div>
 
+                @if($disposalApprovalOn ?? false)
+                    <div class="alert alert-info mt-3 mb-2 py-2">
+                        <i class="bi bi-shield-check me-1"></i>{{ __('Perusahaan Anda mewajibkan persetujuan. Pengajuan ini dikirim ke penyetuju; aset tetap aktif dan baru dihapuskan setelah disetujui.') }}
+                    </div>
+                @endif
                 <div class="alert alert-warning mt-3 mb-2 py-2">
-                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ __('Setelah dihapuskan:') }}</div>
+                    <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle me-1"></i>{{ ($disposalApprovalOn ?? false) ? __('Setelah disetujui:') : __('Setelah dihapuskan:') }}</div>
                     <ul class="lc-effects">
                         <li>{{ __('Status aset menjadi') }} <b>{{ __('Dihapuskan') }}</b>{{ __('; tidak lagi dihitung di total aset, nilai aset, dan Aset Saya.') }}</li>
                         @if($asset->responsibleUser)<li>{{ __('Aset otomatis dikembalikan dari') }} <b>{{ $asset->responsibleUser->name }}</b>.</li>@endif
@@ -148,12 +153,12 @@
                 </div>
                 <div class="form-check">
                     <input class="form-check-input" type="checkbox" name="confirm" value="1" id="lcConfirm" required>
-                    <label class="form-check-label" for="lcConfirm">{{ __('Saya sudah memeriksa data di atas dan aset ini memang dihapuskan.') }}</label>
+                    <label class="form-check-label" for="lcConfirm">{{ ($disposalApprovalOn ?? false) ? __('Saya sudah memeriksa data di atas dan mengajukan penghapusan aset ini.') : __('Saya sudah memeriksa data di atas dan aset ini memang dihapuskan.') }}</label>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-light" data-bs-dismiss="modal">{{ __('Batal') }}</button>
-                <button type="submit" class="btn btn-danger"><i class="bi bi-archive me-1"></i>{{ __('Hapuskan aset') }}</button>
+                <button type="submit" class="btn btn-danger"><i class="bi bi-archive me-1"></i>{{ ($disposalApprovalOn ?? false) ? __('Kirim pengajuan') : __('Hapuskan aset') }}</button>
             </div>
         </form>
     </div>
