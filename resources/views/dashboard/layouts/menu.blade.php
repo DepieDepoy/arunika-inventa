@@ -556,6 +556,19 @@
 
                                 </li>
 
+                                {{-- UPLOAD FOTO MASSAL (izin sama dengan import) --}}
+                                <li class="nav-item">
+                                    <a class="nav-link {{ request()->routeIs('assets.photo-upload*') ? 'active' : '' }}"
+                                       href="{{ route('assets.photo-upload') }}">
+                                        <i class="icon">
+                                            <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor">
+                                                <circle cx="12" cy="12" r="8" fill="currentColor"/>
+                                            </svg>
+                                        </i>
+                                        <span class="item-name">{{ __('Upload Foto') }}</span>
+                                    </a>
+                                </li>
+
                             @endif
 
                             {{-- PENGHAPUSAN ASET --}}

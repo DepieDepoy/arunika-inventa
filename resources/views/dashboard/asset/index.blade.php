@@ -110,6 +110,7 @@
                     <div class="al-toolbar">
                         @if(auth()->user()->hasPermission('asset.import'))
                             <a href="{{ route('assets.import') }}" class="al-tbtn"><i class="bi bi-upload"></i> {{ __('Import Excel') }}</a>
+                            <a href="{{ route('assets.photo-upload') }}" class="al-tbtn" title="{{ __('Upload foto banyak aset sekaligus dari satu folder') }}"><i class="bi bi-images"></i> {{ __('Upload Foto') }}</a>
                         @endif
                         @if(auth()->user()->hasPermission('asset.export'))
                             <a href="{{ route('assets.export') }}" class="al-tbtn"><i class="bi bi-file-earmark-spreadsheet"></i> {{ __('Export') }}</a>

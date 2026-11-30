@@ -5,6 +5,7 @@ use App\Http\Controllers\Dashboard\AssetController;
 use App\Http\Controllers\Dashboard\AssetAssignmentController;
 use App\Http\Controllers\Dashboard\AssetDisposalController;
 use App\Http\Controllers\Dashboard\AssetLocationController;
+use App\Http\Controllers\Dashboard\AssetPhotoUploadController;
 
 Route::prefix('dashboard')
     ->middleware(['auth', 'subscription.access'])
@@ -119,6 +120,23 @@ Route::prefix('dashboard')
                 'subscription.active'
             ])
             ->name('assets.export');
+
+
+        // =====================================================
+        // UPLOAD FOTO MASSAL (folder per kode aset)
+        // =====================================================
+
+        Route::get('/assets/photo-upload', [AssetPhotoUploadController::class, 'index'])
+            ->middleware(['permission:asset.import', 'subscription.active'])
+            ->name('assets.photo-upload');
+
+        Route::post('/assets/photo-upload/check', [AssetPhotoUploadController::class, 'check'])
+            ->middleware(['permission:asset.import', 'subscription.active'])
+            ->name('assets.photo-upload.check');
+
+        Route::post('/assets/photo-upload', [AssetPhotoUploadController::class, 'store'])
+            ->middleware(['permission:asset.import', 'subscription.active'])
+            ->name('assets.photo-upload.store');
 
 
         // =====================================================
