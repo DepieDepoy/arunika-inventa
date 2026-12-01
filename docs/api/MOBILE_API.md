@@ -143,6 +143,8 @@ Untuk endpoint `PUT` yang membawa file, kirim **POST** dengan field tambahan `_m
 | Buat / ubah / batalkan request maintenance | `maintenance.create` |
 | Lihat jadwal maintenance & request tim | `maintenance.view` |
 | Ambil/progres/selesaikan request (teknisi) | `maintenance.edit` |
+| Isi checklist saat Selesaikan (fitur `maintenance_checklist`) | `maintenance.edit` — tidak perlu izin lain (`maintenance.checklist` hanya untuk kelola template di web) |
+| Grafik & ringkasan aset di Beranda + tab Laporan | `report.view` (export Excel: `report.export`) — Manager/Supervisor cukup dicentang ini di role-nya |
 | Daftar user / tambah / ubah / hapus | `user.view` / `user.create` / `user.edit` / `user.delete` |
 | Role: lihat / tambah / ubah / hapus / atur permission | `role.view` / `role.create` / `role.edit` / `role.delete` / `role.permission` |
 | Kategori & subkategori | `category.*`, `subcategory.*` (`view`/`create`/`edit`/`delete`) |
@@ -172,6 +174,9 @@ Role berlaku sama di semua cabang. **Administrator di Kantor Pusat** = admin per
 
 Admin dapat mengubah permission Teknisi/Karyawan atau menambah role sendiri. Karena itu aplikasi harus selalu
 membaca `permissions`, bukan menebak dari nama role.
+Contoh: perusahaan membuat role **Montir** dengan `maintenance.view` + `maintenance.edit` → aplikasi otomatis
+menampilkan tab Maintenance, tombol Ambil/Selesaikan & form checklist, sama seperti Teknisi. Jangan pernah memeriksa
+`role_code == 'teknisi'` di aplikasi.
 
 ---
 

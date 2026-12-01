@@ -2139,5 +2139,11 @@
     "6 bulan terakhir": "Last 6 months",
     "1 tahun terakhir": "Last 1 year",
     "Pilih tanggal": "Choose dates",
-    "Menampilkan pengajuan :p1 – :p2. Permintaan yang masih menunggu persetujuan atau belum dicatat selalu tampil, berapa pun umurnya.": "Showing requests from :p1 – :p2. Requests still awaiting approval or not yet recorded are always shown, however old."
+    "Menampilkan pengajuan :p1 – :p2. Permintaan yang masih menunggu persetujuan atau belum dicatat selalu tampil, berapa pun umurnya.": "Showing requests from :p1 – :p2. Requests still awaiting approval or not yet recorded are always shown, however old.",
+    "Mobile: tab Maintenance — melihat permintaan perbaikan di cabangnya.": "Mobile: Maintenance tab — view repair requests in their branch.",
+    "Mobile: peran teknisi — ambil, kerjakan & selesaikan permintaan, termasuk mengisi checklist (bila ada template). Berlaku untuk role apa pun selain Administrator, mis. Teknisi atau Montir.": "Mobile: technician role — take, work on & complete requests, including filling the checklist (when a template exists). Applies to any role except Administrator, e.g. Technician or Mechanic.",
+    "Web: mengelola template checklist. Tidak diperlukan untuk mengisi checklist di mobile (cukup izin Edit Maintenance).": "Web: manage checklist templates. Not needed to fill checklists on mobile (Edit Maintenance is enough).",
+    "Mobile: grafik & ringkasan aset di Beranda serta tab Laporan. Cocok untuk Manager/Supervisor.": "Mobile: asset charts & summary on Home plus the Reports tab. Suitable for Managers/Supervisors.",
+    "Mobile: tombol unduh laporan Excel.": "Mobile: Excel report download button.",
+    "Aplikasi mobile mengikuti izin yang dicentang, bukan nama role. Contoh: role Teknisi/Montir → centang Maintenance View & Edit; Manager/Supervisor yang perlu grafik di Beranda → centang Report View.": "The mobile app follows the checked permissions, not the role name. Example: Technician/Mechanic role → check Maintenance View & Edit; Managers/Supervisors who need charts on Home → check Report View."
 }

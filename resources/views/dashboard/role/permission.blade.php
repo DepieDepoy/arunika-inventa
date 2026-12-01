@@ -268,6 +268,11 @@
 
                         @csrf
 
+                        <div class="alert alert-info small">
+                            <i class="fa-solid fa-mobile-screen-button me-1"></i>
+                            {{ __('Aplikasi mobile mengikuti izin yang dicentang, bukan nama role. Contoh: role Teknisi/Montir → centang Maintenance View & Edit; Manager/Supervisor yang perlu grafik di Beranda → centang Report View.') }}
+                        </div>
+
 
                         @foreach($permissions as $module => $modulePermissions)
 
@@ -345,6 +350,12 @@
                                                             {{ $permission->description }}
                                                         </div>
 
+                                                    @endif
+
+                                                    @if($permission->mobileHint())
+                                                        <div class="permission-description text-primary">
+                                                            <i class="fa-solid fa-mobile-screen-button me-1"></i>{{ $permission->mobileHint() }}
+                                                        </div>
                                                     @endif
 
                                                 </label>
