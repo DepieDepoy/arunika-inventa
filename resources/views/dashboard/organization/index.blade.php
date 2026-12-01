@@ -336,37 +336,44 @@
                     <div class="og-card p-3 p-md-4">
                         <h6 class="fw-bold mb-1">{{ __('Pratinjau rantai approval') }}</h6>
                         <div class="og-muted mb-2">{{ __('Pilih karyawan untuk melihat siapa yang akan menyetujui pengajuannya.') }}</div>
-                        <form method="GET" class="mb-3 d-grid gap-2" id="previewForm">
+                        <form method="GET" class="mb-3" id="previewForm">
                             <input type="hidden" name="tab" value="rules">
-                            <select name="preview_process" class="form-select form-select-sm" onchange="this.form.submit()">
-                                @foreach($processes as $processKey => [$processLabel])
-                                    <option value="{{ $processKey }}" @selected($previewProcess === $processKey)>{{ __($processLabel) }}</option>
-                                @endforeach
-                            </select>
                             <select name="preview_user" class="form-select form-select-sm js-user-search" data-autosubmit="1">
                                 @if($previewUser)<option value="{{ $previewUser->id }}" selected>{{ $previewUser->name }}{{ $previewUser->job_title ? ' · ' . $previewUser->job_title : '' }}</option>@endif
                             </select>
                         </form>
                         @if($previewUser)
-                            @if(!$disposalSteps)
-                                <div class="og-muted">{{ __('Aturan belum diisi.') }}</div>
-                            @elseif(!$previewChain)
-                                <div class="alert alert-warning small mb-0">{{ __('Tidak ada penyetuju yang ditemukan. Pengajuan akan memakai approval biasa (pengguna dengan hak menyetujui).') }}</div>
-                            @else
-                                <div class="og-chain">
-                                    <span class="box req">{{ $previewUser->name }}</span>
-                                    @foreach($previewChain as $i => $row)
-                                        <i class="bi bi-chevron-right text-muted"></i>
-                                        <span class="box">
-                                            <b>{{ __('Tahap :p1', ['p1' => $i + 1]) }}</b> · {{ $row['user']->name }}
-                                            <span class="opacity-75">({{ $row['user']->jobLevel?->name ?? '—' }}, {{ $reasonLabel[$row['reason']] ?? '' }})</span>
-                                        </span>
-                                    @endforeach
+                            @foreach($processes as $processKey => [$processLabel])
+                                @php
+                                    $pSteps = $flowSteps[$processKey] ?? [];
+                                    $pChain = $previewChains[$processKey] ?? [];
+                                @endphp
+                                <div class="{{ $loop->first ? '' : 'border-top pt-3 mt-3' }}">
+                                    <div class="fw-semibold small mb-2">
+                                        {{ __($processLabel) }}
+                                        @unless($switches[$processKey])<span class="badge bg-secondary-subtle text-secondary ms-1">{{ __('saklar OFF') }}</span>@endunless
+                                    </div>
+                                    @if(!$pSteps)
+                                        <div class="og-muted">{{ __('Aturan belum diisi.') }}</div>
+                                    @elseif(!$pChain)
+                                        <div class="alert alert-warning small mb-0">{{ __('Tidak ada penyetuju yang ditemukan. Pengajuan akan memakai approval biasa (pengguna dengan hak menyetujui).') }}</div>
+                                    @else
+                                        <div class="og-chain">
+                                            <span class="box req">{{ $previewUser->name }}</span>
+                                            @foreach($pChain as $i => $row)
+                                                <i class="bi bi-chevron-right text-muted"></i>
+                                                <span class="box">
+                                                    <b>{{ __('Tahap :p1', ['p1' => $i + 1]) }}</b> · {{ $row['user']->name }}
+                                                    <span class="opacity-75">({{ $row['user']->jobLevel?->name ?? '—' }}, {{ $reasonLabel[$row['reason']] ?? '' }})</span>
+                                                </span>
+                                            @endforeach
+                                        </div>
+                                        @if(count($pChain) < count($pSteps))
+                                            <div class="og-muted mt-2">{{ __('Sebagian tahap dilewati karena tidak ada orang lain di atasnya.') }}</div>
+                                        @endif
+                                    @endif
                                 </div>
-                                @if(count($previewChain) < count($disposalSteps))
-                                    <div class="og-muted mt-2">{{ __('Sebagian tahap dilewati karena tidak ada orang lain di atasnya.') }}</div>
-                                @endif
-                            @endif
+                            @endforeach
                         @endif
                     </div>
                 </div>

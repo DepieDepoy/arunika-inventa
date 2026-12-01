@@ -86,13 +86,11 @@ class OrganizationController extends Controller
             $data['processes'] = self::PROCESSES;
             $data['flowSteps'] = collect(array_keys(self::PROCESSES))->mapWithKeys(fn ($p) => [$p => $company->approvalSteps($p)])->all();
             $data['switches'] = ['disposal' => $company->requiresDisposalApproval(), 'asset_request' => $company->requiresAssetApproval()];
-            $previewProcess = array_key_exists((string) $request->query('preview_process'), self::PROCESSES) ? (string) $request->query('preview_process') : 'disposal';
-            $data['previewProcess'] = $previewProcess;
-            $data['disposalSteps'] = $data['flowSteps'][$previewProcess];
             $previewId = (int) $request->query('preview_user', 0);
             $data['previewUser'] = $previewId ? User::query()->where('company_id', $companyId)->with('jobLevel', 'superior')->find($previewId) : null;
-            $data['previewChain'] = $data['previewUser'] && $data['disposalSteps']
-                ? $this->chain->resolve($data['previewUser'], $data['disposalSteps'])
+            // Pratinjau untuk semua proses sekaligus (penghapusan & permintaan aset).
+            $data['previewChains'] = $data['previewUser']
+                ? collect($data['flowSteps'])->map(fn ($steps) => $steps ? $this->chain->resolve($data['previewUser'], $steps) : [])->all()
                 : [];
         }
 

@@ -324,8 +324,13 @@ class ApprovalChainTest extends TestCase
         $this->actingAs($admin)->post(route('organization.rules.update'), ['disposal_steps' => $this->steps('SPV', 'Manager')])->assertSessionHas('success');
         $this->assertSame($this->steps('SPV', 'Manager'), \App\Models\Company::find($this->companyId)->approvalSteps('disposal'));
 
-        // Pratinjau rantai.
-        $this->actingAs($admin)->get(route('organization.index', ['tab' => 'rules', 'preview_user' => $staf->id]))->assertOk()->assertSee($mgr->name);
+        // Aturan permintaan aset (proses terpisah).
+        $this->actingAs($admin)->post(route('organization.rules.update'), ['process' => 'asset_request', 'disposal_steps' => $this->steps('Manager')])->assertSessionHas('success');
+        $this->assertSame($this->steps('Manager'), \App\Models\Company::find($this->companyId)->approvalSteps('asset_request'));
+
+        // Pratinjau rantai menampilkan kedua proses sekaligus.
+        $this->actingAs($admin)->get(route('organization.index', ['tab' => 'rules', 'preview_user' => $staf->id]))->assertOk()
+            ->assertSee($mgr->name)->assertSeeInOrder(['Penghapusan aset', $mgr->name, 'Permintaan aset', $mgr->name]);
 
         // Autocomplete atasan: karyawan itu sendiri & bawahannya tidak ditampilkan.
         $ids = collect($this->actingAs($admin)->getJson(route('organization.users.search', ['exclude' => $mgr->id]))->assertOk()->json('results'))->pluck('id');

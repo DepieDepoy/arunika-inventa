@@ -1919,5 +1919,6 @@
     "catatan (kolom yang bermasalah saja yang dilewati)": "notes (only the problem columns are skipped)",
     "Level tidak diubah; data lain tetap diterapkan.": "Level not changed; other data is still applied.",
     "Atasan tidak diubah; data lain tetap diterapkan.": "Superior not changed; other data is still applied.",
-    "Atasan saling menunjuk: :p1. Perbaiki NIK Atasan salah satunya.": "Superiors point to each other: :p1. Fix the Superior ID of one of them."
+    "Atasan saling menunjuk: :p1. Perbaiki NIK Atasan salah satunya.": "Superiors point to each other: :p1. Fix the Superior ID of one of them.",
+    "saklar OFF": "switch OFF"
 }
