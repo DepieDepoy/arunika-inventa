@@ -659,33 +659,33 @@ $(function () {
 
             {
                 data: 'name',
-                name: 'name'
+                name: 'users.name'
             },
 
             {
                 data: 'nik',
-                name: 'nik'
+                name: 'users.nik'
             },
 
             {
                 data: 'email',
-                name: 'email'
+                name: 'users.email'
             },
 
             {
                 data: 'phone',
-                name: 'phone',
+                name: 'users.phone',
                 className: 'text-start'
             },
 
             {
                 data: 'company_name',
-                name: 'company_name'
+                name: 'companies.company_name'
             },
 
             {
                 data: 'role_name',
-                name: 'role_name'
+                name: 'roles.role_name'
             },
 
             {

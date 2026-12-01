@@ -358,10 +358,23 @@ class UserController extends Controller
             ->where(
                 'users.company_id',
                 Auth::user()->company_id
-            )
-            ->latest('users.id');
+            );
 
+        // Urutan mengikuti kolom yang diklik di tabel (bawaan: NIK); tanpa
+        // latest() agar pengurutan nama / NIK dari DataTables berfungsi.
         return DataTables::of($query)
+            ->order(function ($query) {
+                $columns = [1 => 'users.name', 2 => 'users.nik', 3 => 'users.email', 4 => 'users.phone', 5 => 'companies.company_name', 6 => 'roles.role_name'];
+                $applied = false;
+                foreach ((array) request('order', []) as $order) {
+                    $column = $columns[(int) ($order['column'] ?? -1)] ?? null;
+                    if ($column) {
+                        $query->orderBy($column, strtolower($order['dir'] ?? '') === 'desc' ? 'desc' : 'asc');
+                        $applied = true;
+                    }
+                }
+                $applied ? $query->orderBy('users.id') : $query->orderByDesc('users.id');
+            })
             ->addIndexColumn()
 
             ->editColumn('name', function ($row) {
