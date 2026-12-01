@@ -388,4 +388,44 @@ class ApprovalChainTest extends TestCase
         $this->assertSame(8, JobLevel::query()->where('company_id', $this->companyId)->where('name', 'Head')->value('rank'));
         @unlink($path);
     }
+
+    public function test_import_tolerates_hidden_spaces_and_flags_only_the_loop(): void
+    {
+        $this->plan('ENTERPRISE');
+        $admin = $this->person(null, null, true);
+        $dasril = $this->person(null, null, false, ['nik' => 'CGK13C01D602', 'name' => 'Dasril AS']);
+        $andi = $this->person(null, null, false, ['nik' => '3', 'name' => 'Andi Pratama3']);
+        $staf = $this->person(null, null, false, ['nik' => '50', 'name' => 'Staf Lima']);
+
+        $nbsp = "\u{00A0}";
+        $book = new Spreadsheet();
+        $book->getActiveSheet()->fromArray([
+            ['NIK', 'Nama', 'Jabatan', 'Level', 'Departemen', 'NIK Atasan'],
+            ['CGK13C01D602', 'Dasril AS', 'Supervisor HR', 'SPV', 'HR', '3'],
+            ['3', 'Andi Pratama3', 'Manager HR', 'Manager', 'HR', 'CGK13C01D602' . $nbsp], // spasi tersembunyi
+            ['50', 'Staf Lima', 'Staff HR', 'Staf', 'HR', '3'],
+        ]);
+        $path = tempnam(sys_get_temp_dir(), 'org') . '.xlsx';
+        (new Xlsx($book))->save($path);
+
+        $response = $this->actingAs($admin)->post(route('organization.import.preview'), [
+            'file' => new UploadedFile($path, 'struktur.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true),
+        ]);
+        parse_str((string) parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+
+        // Spasi tersembunyi tidak membuat NIK "tidak ditemukan"; yang ditandai hanya pasangan yang saling menunjuk.
+        $this->actingAs($admin)->get(route('organization.index', ['tab' => 'import', 'token' => $query['token']]))
+            ->assertOk()->assertDontSee('tidak ditemukan')->assertSee('saling menunjuk', false);
+
+        $this->actingAs($admin)->post(route('organization.import.apply'), ['token' => $query['token']])->assertSessionHas('success');
+
+        // Semua jabatan/level tetap diterapkan; bawahan (Staf Lima) atasannya tetap diisi.
+        $this->assertSame('Supervisor HR', $dasril->fresh()->job_title);
+        $this->assertSame('Manager HR', $andi->fresh()->job_title);
+        $this->assertSame($andi->id, (int) $staf->fresh()->superior_id);
+        // Tidak ada putaran di data akhir.
+        $this->assertFalse($dasril->fresh()->superior_id && $andi->fresh()->superior_id
+            && (int) $dasril->fresh()->superior_id === $andi->id && (int) $andi->fresh()->superior_id === $dasril->id);
+        @unlink($path);
+    }
 }

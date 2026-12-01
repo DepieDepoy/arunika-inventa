@@ -426,7 +426,7 @@
                     @else
                         <div class="d-flex flex-wrap gap-3 mb-3">
                             <div><b class="fs-5">{{ $preview['changes'] }}</b> <span class="og-muted">{{ __('karyawan berubah') }}</span></div>
-                            <div><b class="fs-5 {{ $preview['errors'] ? 'text-danger' : '' }}">{{ count($preview['errors']) }}</b> <span class="og-muted">{{ __('baris bermasalah (dilewati)') }}</span></div>
+                            <div><b class="fs-5 {{ $preview['errors'] ? 'text-danger' : '' }}">{{ count($preview['errors']) }}</b> <span class="og-muted">{{ __('catatan (kolom yang bermasalah saja yang dilewati)') }}</span></div>
                         </div>
                         @if($preview['new_levels'])
                             <div class="alert alert-info small"><b>{{ __('Level baru:') }}</b> {{ implode(', ', $preview['new_levels']) }}<br>{{ __('Setelah diterapkan, susun urutannya di tab Level Jabatan.') }}</div>

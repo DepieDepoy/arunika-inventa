@@ -150,6 +150,48 @@ class OrganizationImport
      *
      * @return array{rows: array, errors: array, new_levels: array, new_departments: array, changes: int}
      */
+    /** Buang spasi biasa & tersembunyi (non-breaking space, zero-width) di awal/akhir. */
+    public static function clean(string $value): string
+    {
+        return (string) preg_replace('/^[\s\x{00A0}\x{2007}\x{202F}\x{200B}\x{FEFF}]+|[\s\x{00A0}\x{2007}\x{202F}\x{200B}\x{FEFF}]+$/u', '', $value);
+    }
+
+    public static function nikKey(string $nik): string
+    {
+        return mb_strtoupper(self::clean($nik));
+    }
+
+    /**
+     * Cari satu putaran di peta atasan [user_id => superior_id].
+     *
+     * @return array<int, int> anggota putaran (urut), kosong bila tidak ada
+     */
+    public static function findCycle(array $superiorOf): array
+    {
+        $done = [];
+        foreach (array_keys($superiorOf) as $start) {
+            if (isset($done[$start])) {
+                continue;
+            }
+            $path = [];
+            $pos = [];
+            $cur = $start;
+            while ($cur !== null && !isset($done[$cur])) {
+                if (isset($pos[$cur])) {
+                    return array_slice($path, $pos[$cur]);
+                }
+                $pos[$cur] = count($path);
+                $path[] = $cur;
+                $cur = $superiorOf[$cur] ?? null;
+            }
+            foreach ($path as $id) {
+                $done[$id] = true;
+            }
+        }
+
+        return [];
+    }
+
     public function preview(int $companyId, UploadedFile $file): array
     {
         $sheet = IOFactory::load($file->getRealPath())->getSheet(0);
@@ -174,26 +216,29 @@ class OrganizationImport
         }
 
         $users = User::query()->where('company_id', $companyId)->get(['id', 'nik', 'name', 'job_title', 'job_level_id', 'department_id', 'superior_id']);
-        $byNik = $users->groupBy(fn ($u) => trim((string) $u->nik));
+        // NIK dicocokkan tanpa spasi tersembunyi & tanpa beda huruf besar/kecil.
+        $byNik = $users->groupBy(fn ($u) => self::nikKey((string) $u->nik));
         $levels = JobLevel::query()->where('company_id', $companyId)->get()->keyBy(fn ($l) => mb_strtolower($l->name));
         $departments = Department::query()->where('company_id', $companyId)->get()->keyBy(fn ($d) => mb_strtolower($d->name));
 
-        $cell = fn (array $r, string $key) => isset($index[$key]) ? trim((string) ($r[$index[$key]] ?? '')) : '';
+        $cell = fn (array $r, string $key) => isset($index[$key]) ? self::clean((string) ($r[$index[$key]] ?? '')) : '';
 
         $rows = [];
         $errors = [];
         $newLevels = [];
         $newDepartments = [];
         $seen = [];
-        // superior final per user id, untuk cek putaran (A atasan B, B atasan A).
-        $superiorOf = $users->pluck('superior_id', 'id')->map(fn ($v) => $v ? (int) $v : null)->all();
+        $original = $users->pluck('superior_id', 'id')->map(fn ($v) => $v ? (int) $v : null)->all();
+        // Atasan akhir per user setelah file diterapkan, untuk cek rantai berputar.
+        $superiorOf = $original;
+        $names = $users->mapWithKeys(fn ($u) => [$u->id => $u->name . ' (' . $u->nik . ')'])->all();
 
         foreach ($data as $i => $r) {
             $line = $i + 2;
             $nik = $cell($r, 'nik');
-            $matches = $byNik->get($nik);
+            $matches = $nik === '' ? null : $byNik->get(self::nikKey($nik));
 
-            if ($nik === '' || !$matches) {
+            if (!$matches) {
                 $errors[] = ['row' => $line, 'message' => __('NIK ":p1" tidak ditemukan di data user.', ['p1' => $nik])];
                 continue;
             }
@@ -201,11 +246,11 @@ class OrganizationImport
                 $errors[] = ['row' => $line, 'message' => __('NIK ":p1" dipakai lebih dari satu user.', ['p1' => $nik])];
                 continue;
             }
-            if (isset($seen[$nik])) {
+            if (isset($seen[self::nikKey($nik)])) {
                 $errors[] = ['row' => $line, 'message' => __('NIK ":p1" muncul lebih dari sekali di file.', ['p1' => $nik])];
                 continue;
             }
-            $seen[$nik] = true;
+            $seen[self::nikKey($nik)] = true;
 
             $user = $matches->first();
             $row = ['line' => $line, 'user_id' => $user->id, 'nik' => $nik, 'name' => $user->name, 'changes' => []];
@@ -215,15 +260,17 @@ class OrganizationImport
                 $row['changes']['job_title'] = $title;
             }
 
+            // Kolom yang bermasalah dilewati saja; kolom lain di baris yang sama tetap diterapkan.
             $level = mb_substr($cell($r, 'level'), 0, 60);
             // Bila terisi angka urutan (mis. "3"), pakai level dengan urutan itu.
             if ($level !== '' && ctype_digit($level) && !$levels->has(mb_strtolower($level))) {
                 $byRank = $levels->first(fn ($l) => (int) $l->rank === (int) $level);
                 if (!$byRank) {
-                    $errors[] = ['row' => $line, 'message' => __('Level ":p1" tidak dikenal. Tulis nama level, mis. Manager.', ['p1' => $level])];
-                    continue;
+                    $errors[] = ['row' => $line, 'message' => __('Level ":p1" tidak dikenal. Tulis nama level, mis. Manager.', ['p1' => $level]) . ' ' . __('Level tidak diubah; data lain tetap diterapkan.')];
+                    $level = '';
+                } else {
+                    $level = $byRank->name;
                 }
-                $level = $byRank->name;
             }
             if ($level !== '') {
                 $existing = $levels->get(mb_strtolower($level));
@@ -248,46 +295,52 @@ class OrganizationImport
 
             $superiorNik = $cell($r, 'superior_nik');
             if ($superiorNik !== '') {
-                $sup = $byNik->get($superiorNik);
+                $sup = $byNik->get(self::nikKey($superiorNik));
                 if (!$sup || $sup->count() > 1) {
-                    $errors[] = ['row' => $line, 'message' => __('NIK atasan ":p1" tidak ditemukan.', ['p1' => $superiorNik])];
-                    continue;
+                    $errors[] = ['row' => $line, 'message' => __('NIK atasan ":p1" tidak ditemukan.', ['p1' => $superiorNik]) . ' ' . __('Atasan tidak diubah; data lain tetap diterapkan.')];
+                } elseif ((int) $sup->first()->id === (int) $user->id) {
+                    $errors[] = ['row' => $line, 'message' => __('Atasan tidak boleh diri sendiri.') . ' ' . __('Atasan tidak diubah; data lain tetap diterapkan.')];
+                } else {
+                    $sup = $sup->first();
+                    if ((int) $sup->id !== (int) $user->superior_id) {
+                        $row['changes']['superior_id'] = $sup->id;
+                        $row['superior_name'] = $sup->name;
+                    }
+                    $superiorOf[$user->id] = (int) $sup->id;
                 }
-                $sup = $sup->first();
-                if ((int) $sup->id === (int) $user->id) {
-                    $errors[] = ['row' => $line, 'message' => __('Atasan tidak boleh diri sendiri.')];
-                    continue;
-                }
-                if ((int) $sup->id !== (int) $user->superior_id) {
-                    $row['changes']['superior_id'] = $sup->id;
-                    $row['superior_name'] = $sup->name;
-                }
-                $superiorOf[$user->id] = (int) $sup->id;
             }
 
             if ($row['changes']) {
-                $rows[] = $row;
+                $rows[$user->id] = $row;
             }
         }
 
-        // Cek putaran atasan setelah semua baris diterapkan.
-        foreach ($rows as $k => $row) {
-            if (!isset($row['changes']['superior_id'])) {
-                continue;
+        // Rantai berputar (A atasan B, B atasan A): hanya orang di dalam putaran yang
+        // atasannya tidak diubah; bawahan yang rantainya melewati mereka tidak ikut ditolak.
+        for ($guard = 0; $guard < 50; $guard++) {
+            $cycle = self::findCycle($superiorOf);
+            if (!$cycle) {
+                break;
             }
-            $seenIds = [$row['user_id'] => true];
-            $cur = $superiorOf[$row['user_id']] ?? null;
-            $steps = 0;
-            while ($cur && $steps++ < 200) {
-                if (isset($seenIds[$cur])) {
-                    $errors[] = ['row' => $row['line'], 'message' => __('Atasan :p1 membuat rantai berputar (saling menjadi atasan).', ['p1' => $row['nik']])];
-                    unset($rows[$k]);
-                    break;
+
+            $path = implode(' → ', array_map(fn ($id) => $names[$id] ?? '#' . $id, array_merge($cycle, [$cycle[0]])));
+            $fixed = false;
+            foreach ($cycle as $id) {
+                if (isset($rows[$id]['changes']['superior_id'])) {
+                    $errors[] = ['row' => $rows[$id]['line'], 'message' => __('Atasan saling menunjuk: :p1. Perbaiki NIK Atasan salah satunya.', ['p1' => $path]) . ' ' . __('Atasan tidak diubah; data lain tetap diterapkan.')];
+                    unset($rows[$id]['changes']['superior_id'], $rows[$id]['superior_name']);
+                    $superiorOf[$id] = $original[$id] ?? null;
+                    $fixed = true;
                 }
-                $seenIds[$cur] = true;
-                $cur = $superiorOf[$cur] ?? null;
+            }
+            if (!$fixed) {
+                break; // putaran sudah ada sebelumnya di data (bukan dari file ini)
             }
         }
+
+        $rows = array_filter($rows, fn ($r) => !empty($r['changes']));
+        usort($rows, fn ($a, $b) => $a['line'] <=> $b['line']);
+        usort($errors, fn ($a, $b) => $a['row'] <=> $b['row']);
 
         return [
             'rows' => array_values($rows),

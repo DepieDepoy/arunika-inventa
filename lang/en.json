@@ -1915,5 +1915,9 @@
     "\"HR Manager\" dan \"IT Manager\" adalah jabatan berbeda, tetapi levelnya sama-sama \"Manager\". Aturan approval memakai Level, sehingga cukup ditulis sekali untuk semua departemen.": "\"HR Manager\" and \"IT Manager\" are different job titles but both are level \"Manager\". Approval rules use the level, so one rule covers every department.",
     "Nama posisi (teks bebas), mis. HR Manager, Teknisi AC.": "Position name (free text), e.g. HR Manager, AC Technician.",
     "Tingkatan untuk approval. HR Manager & IT Manager sama-sama level Manager.": "Rank used for approvals. HR Manager & IT Manager are both level Manager.",
-    "Level \":p1\" tidak dikenal. Tulis nama level, mis. Manager.": "Level \":p1\" is unknown. Write the level name, e.g. Manager."
+    "Level \":p1\" tidak dikenal. Tulis nama level, mis. Manager.": "Level \":p1\" is unknown. Write the level name, e.g. Manager.",
+    "catatan (kolom yang bermasalah saja yang dilewati)": "notes (only the problem columns are skipped)",
+    "Level tidak diubah; data lain tetap diterapkan.": "Level not changed; other data is still applied.",
+    "Atasan tidak diubah; data lain tetap diterapkan.": "Superior not changed; other data is still applied.",
+    "Atasan saling menunjuk: :p1. Perbaiki NIK Atasan salah satunya.": "Superiors point to each other: :p1. Fix the Superior ID of one of them."
 }
