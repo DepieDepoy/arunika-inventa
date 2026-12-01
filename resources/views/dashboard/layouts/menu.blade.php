@@ -722,15 +722,21 @@
                 {{-- =================================================
                      MAINTENANCE
                 ================================================== --}}
+                @php
+                    $menuChecklist = auth()->user()->hasPermission('maintenance.checklist')
+                        && \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::MAINTENANCE_CHECKLIST);
+                @endphp
                 @if(
                     auth()->user()->hasPermission('maintenance.view') ||
-                    auth()->user()->hasPermission('maintenance.history')
+                    auth()->user()->hasPermission('maintenance.history') ||
+                    $menuChecklist
                 )
 
                     @php
                         $maintenanceActive =
                             request()->routeIs('maintenance.requests.*') ||
-                            request()->routeIs('maintenance.history');
+                            request()->routeIs('maintenance.history') ||
+                            request()->routeIs('checklists.*');
                     @endphp
 
                     <li class="nav-item">
@@ -867,6 +873,19 @@
 
                                 </li>
 
+                            @endif
+
+                            {{-- TEMPLATE CHECKLIST (fitur paket) --}}
+                            @if($menuChecklist)
+                                <li class="nav-item">
+                                    <a class="nav-link {{ request()->routeIs('checklists.*') ? 'active' : '' }}" href="{{ route('checklists.index') }}">
+                                        <i class="icon">
+                                            <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>
+                                        </i>
+                                        <i class="sidenav-mini-icon">C</i>
+                                        <span class="item-name">{{ __('Template Checklist') }}</span>
+                                    </a>
+                                </li>
                             @endif
 
 

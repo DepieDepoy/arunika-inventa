@@ -381,6 +381,13 @@ class PermissionSeeder extends Seeder
                 'action'          => 'history',
                 'description'     => 'Melihat riwayat maintenance yang telah selesai',
             ],
+            [
+                'permission_name' => 'Manage Maintenance Checklist',
+                'permission_code' => 'maintenance.checklist',
+                'module'          => 'maintenance',
+                'action'          => 'checklist',
+                'description'     => 'Mengelola template checklist maintenance per kategori / subkategori',
+            ],
 
 
             // =====================================================

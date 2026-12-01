@@ -695,6 +695,16 @@
 
                             </div>
 
+                            {{-- Checklist --}}
+                            @php
+                                $maintenanceChecklist = \App\Models\MaintenanceChecklist::query()->where('maintenance_id', $maintenance->id)->with('answers', 'filler:id,name')->first();
+                            @endphp
+                            @if($maintenanceChecklist)
+                                <div class="col-12">
+                                    @include('dashboard.maintenance.partials.checklist-result', ['checklist' => $maintenanceChecklist])
+                                </div>
+                            @endif
+
 
                             {{-- Problem Description --}}
                             @if($maintenance->problem_description)

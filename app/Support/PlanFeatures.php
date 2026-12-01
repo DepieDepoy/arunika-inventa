@@ -15,6 +15,7 @@ class PlanFeatures
 {
     public const ORG_STRUCTURE = 'org_structure';
     public const APPROVAL_CHAIN = 'approval_chain';
+    public const MAINTENANCE_CHECKLIST = 'maintenance_checklist';
 
     /** Kode => [label, keterangan] untuk backoffice. */
     public const CATALOG = [
@@ -26,12 +27,17 @@ class PlanFeatures
             'Approval berjenjang',
             'Approval mengikuti rantai atasan dengan syarat minimal level per tahap (butuh Struktur organisasi).',
         ],
+        self::MAINTENANCE_CHECKLIST => [
+            'Checklist maintenance',
+            'Template checklist per kategori/subkategori (AC, kendaraan, genset, dll) yang wajib diisi teknisi.',
+        ],
     ];
 
     /** Teks singkat untuk kartu paket (landing & halaman Langganan), diterjemahkan lewat __(). */
     public const PUBLIC_LABELS = [
         self::ORG_STRUCTURE => 'Struktur organisasi: departemen, level jabatan & atasan',
         self::APPROVAL_CHAIN => 'Approval berjenjang mengikuti atasan',
+        self::MAINTENANCE_CHECKLIST => 'Checklist maintenance seragam per jenis aset',
     ];
 
     /**

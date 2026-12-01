@@ -56,6 +56,7 @@ require __DIR__.'/dashboard/asset-audit.php';
 require __DIR__.'/dashboard/approval.php';
 require __DIR__.'/dashboard/organization.php';
 require __DIR__.'/dashboard/asset-request.php';
+require __DIR__.'/dashboard/checklist.php';
 
 
 /*

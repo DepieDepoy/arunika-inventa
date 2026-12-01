@@ -1013,6 +1013,32 @@ class MaintenanceRequestController extends Controller
 
         /*
         |--------------------------------------------------------------------------
+        | CHECKLIST (bila ada template untuk kategori / subkategori aset)
+        |--------------------------------------------------------------------------
+        */
+
+        $checklistService = app(\App\Services\Maintenance\ChecklistService::class);
+        $checklistTemplate = $checklistService->templateFor($asset);
+        $checklistRows = [];
+
+        if ($checklistTemplate) {
+            try {
+                $checklistRows = $checklistService->validateAnswers(
+                    $checklistTemplate,
+                    (array) $request->input('checklist', []),
+                    (array) $request->file('checklist_photo', [])
+                );
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => collect($e->errors())->flatten()->first(),
+                    'errors' => $e->errors(),
+                ], 422);
+            }
+        }
+
+        /*
+        |--------------------------------------------------------------------------
         | VENDOR COMPANY CHECK
         |--------------------------------------------------------------------------
         */
@@ -1068,6 +1094,12 @@ class MaintenanceRequestController extends Controller
         }
 
         $storageFiles = array_values(array_filter($storageFiles));
+
+        foreach ($checklistRows as $checklistRow) {
+            if ($checklistRow['photo']) {
+                $storageFiles[] = $checklistRow['photo'];
+            }
+        }
 
         $storageUsedBytes = CompanyStorage::usedBytes(
             $user->company_id
@@ -1178,7 +1210,10 @@ class MaintenanceRequestController extends Controller
                 $maintenanceCode,
                 $request,
                 $companyCode,
-                $datePath
+                $datePath,
+                $checklistService,
+                $checklistTemplate,
+                $checklistRows
             ) {
 
                 /*
@@ -1347,6 +1382,20 @@ class MaintenanceRequestController extends Controller
                         now(),
                 ]);
 
+                if ($checklistTemplate) {
+                    $checklistService->save(
+                        $checklistTemplate,
+                        $checklistRows,
+                        [
+                            'maintenance_id' => $maintenance->id,
+                            'maintenance_request_id' => $maintenanceRequest->id,
+                            'asset_id' => $asset->id,
+                        ],
+                        $user,
+                        'documents/' . $companyCode . '/maintenance/checklist/' . $datePath
+                    );
+                }
+
                 return $maintenance;
             }
         );
@@ -1456,9 +1505,12 @@ class MaintenanceRequestController extends Controller
         |--------------------------------------------------------------------------
         */
 
+        $checklistTemplate = app(\App\Services\Maintenance\ChecklistService::class)
+            ->templateFor($maintenanceRequest->asset);
+
         return view(
             'dashboard.maintenance.requests.work',
-            compact('maintenanceRequest')
+            compact('maintenanceRequest', 'checklistTemplate')
         );
     }
 

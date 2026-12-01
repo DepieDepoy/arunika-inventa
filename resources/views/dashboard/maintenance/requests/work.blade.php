@@ -816,6 +816,10 @@
 
                     </div>
 
+                    @if($checklistTemplate)
+                        @include('dashboard.maintenance.partials.checklist-form', ['template' => $checklistTemplate])
+                    @endif
+
 
                     <div class="mb-3">
 
