@@ -21,9 +21,18 @@ class CompanyProfileController extends Controller
     {
         $company = Auth::user()->company;
 
+        // Approval butuh minimal 2 orang berhak (pengaju tidak boleh menyetujui sendiri).
+        $approvers = fn (string $permission) => \App\Models\User::query()
+            ->where('company_id', $company->id)->where('status', 1)
+            ->with('role.permissions')->get()
+            ->filter(fn ($u) => $u->hasPermission($permission))
+            ->count();
+
         return view('dashboard.company.edit', [
             'company' => $company,
             'logoUrl' => CompanyBranding::logoUrl($company),
+            'assetApprovers' => $approvers('asset.request_approve'),
+            'disposalApprovers' => $approvers('asset.dispose_approve'),
         ]);
     }
 

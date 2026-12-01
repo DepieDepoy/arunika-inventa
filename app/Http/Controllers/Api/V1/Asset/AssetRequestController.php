@@ -37,7 +37,10 @@ class AssetRequestController extends ApiController
         $status = (string) $request->query('status', '');
         $search = trim((string) $request->query('search', ''));
 
+        [, $from, $to] = AssetRequest::periodRange($request->query('period'), $request->query('from'), $request->query('to'));
+
         $requests = $this->visible($request)
+            ->inPeriod($from, $to)
             ->when(array_key_exists($status, AssetRequest::STATUSES), fn ($q) => $q->where('status', $status))
             ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w->where('item_name', 'like', "%{$search}%")->orWhere('request_no', 'like', "%{$search}%")))
             ->with(['requester:id,name,job_title', 'category:id,category_name', 'branch:id,branch_name'])
@@ -69,11 +72,13 @@ class AssetRequestController extends ApiController
             'branch_id' => ['nullable', 'integer'],
             'location' => ['nullable', 'string', 'max:255'],
             'for_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $companyId)],
-            'needed_by' => ['nullable', 'date', 'after_or_equal:today'],
+            'needed_by' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
             'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ], [
             'item_name.required' => __('Nama barang wajib diisi.'),
+            'needed_by.required' => __('Tanggal dibutuhkan wajib diisi.'),
+            'needed_by.after_or_equal' => __('Tanggal dibutuhkan tidak boleh sebelum hari ini.'),
             'reason.required' => __('Alasan / kebutuhan wajib diisi.'),
             'reason.min' => __('Alasan / kebutuhan minimal 10 karakter.'),
         ]);

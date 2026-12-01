@@ -139,7 +139,7 @@ class MobileApiEnterpriseTest extends TestCase
         Sanctum::actingAs($this->employee);
         $id = $this->postJson('/api/v1/asset-requests', [
             'item_name' => 'Laptop staf baru', 'quantity' => 2, 'estimated_price' => 12000000,
-            'category_id' => $this->categoryId, 'reason' => 'Karyawan baru bagian keuangan',
+            'category_id' => $this->categoryId, 'needed_by' => today()->addWeek()->toDateString(), 'reason' => 'Karyawan baru bagian keuangan',
         ])->assertCreated()->assertJsonPath('data.request.status', 'pending')->json('data.request.id');
 
         $this->getJson('/api/v1/asset-requests')->assertOk()->assertJsonPath('data.requests.0.id', $id)

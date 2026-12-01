@@ -799,9 +799,9 @@ Dipakai bila `features.asset_requires_approval = true`. Pengaju melihat perminta
 
 | Method | Path | Izin | Body / Query |
 |---|---|---|---|
-| GET | `/asset-requests` | asset.request / asset.request_approve / asset.create | `status` (`pending`/`approved`/`fulfilled`/`rejected`/`withdrawn`), `search` |
+| GET | `/asset-requests` | asset.request / asset.request_approve / asset.create | `status` (`pending`/`approved`/`fulfilled`/`rejected`/`withdrawn`), `search`, `period` (`30`/`90`/`180`/`365`/`custom`, bawaan `90`), `from` & `to` (YYYY-MM-DD, bila `custom`). Status `pending` & `approved` selalu ikut, berapa pun umurnya |
 | GET | `/asset-requests/{id}` | (yang boleh melihat) | detail + `chain` |
-| POST | `/asset-requests` | asset.request | multipart: `item_name`, `quantity` (1–10000), `reason` (10–2000), `category_id`?, `estimated_price`? (per unit), `branch_id`?, `location`?, `for_user_id`?, `needed_by`? (≥ hari ini), `document`? (pdf/jpg/png ≤ 10 MB) |
+| POST | `/asset-requests` | asset.request | multipart: `item_name`, `quantity` (1–10000), `reason` (10–2000), `category_id`?, `estimated_price`? (per unit), `branch_id`?, `location`?, `for_user_id`?, `needed_by` (wajib, ≥ hari ini), `document`? (pdf/jpg/png ≤ 10 MB) |
 | POST | `/asset-requests/{id}/approve` | penyetuju | `decision_note`? |
 | POST | `/asset-requests/{id}/reject` | penyetuju | `decision_note` (5–500) |
 | POST | `/asset-requests/{id}/withdraw` | pengaju | Tarik selama `pending` |

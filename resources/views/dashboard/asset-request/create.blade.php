@@ -41,8 +41,8 @@
                         <div class="input-group"><span class="input-group-text">Rp</span><input type="number" name="estimated_price" data-money class="form-control" min="0" step="1" value="{{ old('estimated_price') }}"></div>
                     </div>
                     <div class="col-md-4">
-                        <label class="form-label small fw-bold">{{ __('Dibutuhkan tanggal') }}</label>
-                        <input type="date" name="needed_by" class="form-control" min="{{ today()->toDateString() }}" value="{{ old('needed_by') }}">
+                        <label class="form-label small fw-bold">{{ __('Dibutuhkan tanggal') }} <span class="text-danger">*</span></label>
+                        <input type="date" name="needed_by" class="form-control" min="{{ today()->toDateString() }}" value="{{ old('needed_by') }}" required>
                     </div>
                     @if($branches->count() > 1)
                         <div class="col-md-6">

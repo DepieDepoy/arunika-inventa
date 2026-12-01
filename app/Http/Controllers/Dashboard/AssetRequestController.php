@@ -33,14 +33,20 @@ class AssetRequestController extends Controller
     public function index(Request $request): View
     {
         $user = Auth::user();
-        $status = (string) $request->query('status', '');
-        $status = array_key_exists($status, AssetRequest::STATUSES) ? $status : '';
         $seesAll = $user->hasPermission('asset.request_approve') || $user->hasPermission('asset.create');
+        // Penyetuju / pencatat: tampilan awal hanya yang menunggu persetujuan (data bertahun-tahun
+        // tidak langsung tampil semua). Pengaju: semua permintaannya sendiri.
+        $status = (string) $request->query('status', $seesAll ? AssetRequest::STATUS_PENDING : 'all');
+        $status = array_key_exists($status, AssetRequest::STATUSES) ? $status : '';
         $branches = BranchAccess::accessibleBranchIds($user);
+
+        // Periode: yang masih terbuka selalu tampil; yang sudah selesai disaring tanggal pengajuan.
+        [$period, $from, $to] = AssetRequest::periodRange($request->query('period'), $request->query('from'), $request->query('to'));
 
         $base = AssetRequest::query()->where('company_id', $user->company_id)
             ->when(!$seesAll, fn ($q) => $q->where('requested_by', $user->id))
-            ->when($seesAll && $branches !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('branch_id', $branches)->orWhere('requested_by', $user->id)));
+            ->when($seesAll && $branches !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('branch_id', $branches)->orWhere('requested_by', $user->id)))
+            ->inPeriod($from, $to);
 
         $requests = (clone $base)
             ->when($status !== '', fn ($q) => $q->where('status', $status))
@@ -62,6 +68,9 @@ class AssetRequestController extends Controller
             'requests' => $requests,
             'steps' => $steps,
             'status' => $status,
+            'period' => $period,
+            'from' => $from,
+            'to' => $to,
             'counts' => (clone $base)->selectRaw('status, COUNT(*) n')->groupBy('status')->pluck('n', 'status'),
             'company' => Company::query()->find($user->company_id),
             'canRecord' => $user->hasPermission('asset.create'),
@@ -90,11 +99,13 @@ class AssetRequestController extends Controller
             'branch_id' => ['nullable', 'integer'],
             'location' => ['nullable', 'string', 'max:255'],
             'for_user_id' => ['nullable', 'integer', Rule::exists('users', 'id')->where('company_id', $companyId)],
-            'needed_by' => ['nullable', 'date', 'after_or_equal:today'],
+            'needed_by' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
             'document' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
         ], [
             'item_name.required' => __('Nama barang wajib diisi.'),
+            'needed_by.required' => __('Tanggal dibutuhkan wajib diisi.'),
+            'needed_by.after_or_equal' => __('Tanggal dibutuhkan tidak boleh sebelum hari ini.'),
             'reason.required' => __('Alasan / kebutuhan wajib diisi.'),
             'reason.min' => __('Alasan / kebutuhan minimal 10 karakter.'),
         ]);

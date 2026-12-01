@@ -80,6 +80,51 @@ class AssetRequest extends Model
         return $this->hasMany(Asset::class)->withoutGlobalScopes();
     }
 
+    /** Status yang masih perlu ditindaklanjuti: selalu tampil, tidak ikut disaring periode. */
+    public const OPEN_STATUSES = [self::STATUS_PENDING, self::STATUS_APPROVED];
+
+    /** Pilihan periode daftar (hari) — bawaan 90 hari. */
+    public const PERIODS = [
+        '30' => '30 hari terakhir',
+        '90' => '3 bulan terakhir',
+        '180' => '6 bulan terakhir',
+        '365' => '1 tahun terakhir',
+        'custom' => 'Pilih tanggal',
+    ];
+
+    public const DEFAULT_PERIOD = '90';
+
+    /**
+     * Rentang tanggal pengajuan dari input period / from / to.
+     *
+     * @return array{0: string, 1: \Carbon\Carbon, 2: \Carbon\Carbon} [period, dari, sampai]
+     */
+    public static function periodRange(?string $period, ?string $from = null, ?string $to = null): array
+    {
+        $period = array_key_exists((string) $period, self::PERIODS) ? (string) $period : self::DEFAULT_PERIOD;
+
+        if ($period === 'custom') {
+            try {
+                $start = $from ? \Carbon\Carbon::parse($from)->startOfDay() : now()->subDays(90)->startOfDay();
+                $end = $to ? \Carbon\Carbon::parse($to)->endOfDay() : now()->endOfDay();
+            } catch (\Throwable) {
+                return self::periodRange(self::DEFAULT_PERIOD);
+            }
+
+            return $start->gt($end) ? ['custom', $end->copy()->startOfDay(), $start->copy()->endOfDay()] : ['custom', $start, $end];
+        }
+
+        return [$period, now()->subDays((int) $period - 1)->startOfDay(), now()->endOfDay()];
+    }
+
+    /** Permintaan terbuka (berapa pun umurnya) + yang diajukan dalam rentang. */
+    public function scopeInPeriod(Builder $query, \Carbon\Carbon $from, \Carbon\Carbon $to): Builder
+    {
+        return $query->where(fn ($q) => $q
+            ->whereIn('status', self::OPEN_STATUSES)
+            ->orWhereBetween('created_at', [$from, $to]));
+    }
+
     public function scopePending(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_PENDING);

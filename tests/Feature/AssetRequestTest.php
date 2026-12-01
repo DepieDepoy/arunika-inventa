@@ -117,7 +117,7 @@ class AssetRequestTest extends TestCase
         $this->assertEquals(1500000, (float) $asset->residual_value);
 
         $this->actingAs($this->staff)->post(route('asset-requests.store'), [
-            'item_name' => 'Proyektor', 'quantity' => 1, 'estimated_price' => '7.250.000', 'reason' => 'Ruang meeting baru di lantai 3',
+            'item_name' => 'Proyektor', 'quantity' => 1, 'estimated_price' => '7.250.000', 'needed_by' => today()->addWeek()->toDateString(), 'reason' => 'Ruang meeting baru di lantai 3',
         ])->assertSessionHasNoErrors();
         $this->assertEquals(7250000, (float) AssetRequest::firstOrFail()->estimated_price);
 
@@ -169,7 +169,7 @@ class AssetRequestTest extends TestCase
 
         $this->actingAs($this->staff)->post(route('asset-requests.store'), [
             'item_name' => 'Laptop staf baru', 'category_id' => $this->categoryId, 'quantity' => 2, 'estimated_price' => 12000000,
-            'reason' => 'Dua staf IT baru mulai bulan depan',
+            'needed_by' => today()->addWeek()->toDateString(), 'reason' => 'Dua staf IT baru mulai bulan depan',
         ])->assertRedirect(route('asset-requests.index'));
 
         $req = AssetRequest::firstOrFail();
@@ -202,7 +202,7 @@ class AssetRequestTest extends TestCase
     public function test_reject_and_withdraw(): void
     {
         $this->approvalOn();
-        $make = fn () => $this->actingAs($this->staff)->post(route('asset-requests.store'), ['item_name' => 'Printer', 'quantity' => 1, 'reason' => 'Printer lama rusak total']);
+        $make = fn () => $this->actingAs($this->staff)->post(route('asset-requests.store'), ['item_name' => 'Printer', 'quantity' => 1, 'needed_by' => today()->addWeek()->toDateString(), 'reason' => 'Printer lama rusak total']);
 
         $make();
         $req = AssetRequest::latest('id')->first();
@@ -227,7 +227,7 @@ class AssetRequestTest extends TestCase
         $spv = $this->user($karyawanRole, 'Sari SPV', ['job_level_id' => $spvLevel->id, 'superior_id' => $mgr->id]);
         $this->staff->update(['superior_id' => $spv->id]);
 
-        $this->actingAs($this->staff)->post(route('asset-requests.store'), ['item_name' => 'Kursi kerja', 'quantity' => 3, 'reason' => 'Kursi lama patah semua'])->assertRedirect();
+        $this->actingAs($this->staff)->post(route('asset-requests.store'), ['item_name' => 'Kursi kerja', 'quantity' => 3, 'needed_by' => today()->addWeek()->toDateString(), 'reason' => 'Kursi lama patah semua'])->assertRedirect();
         $req = AssetRequest::firstOrFail();
         $this->assertSame([$spv->id, $mgr->id], ApprovalStep::orderBy('step_no')->pluck('approver_id')->map(fn ($v) => (int) $v)->all());
 
@@ -247,5 +247,30 @@ class AssetRequestTest extends TestCase
         $row = DB::table('companies')->where('id', $this->companyId)->first();
         $this->assertTrue((bool) $row->asset_requires_approval);
         $this->assertEquals(500000, (float) $row->asset_direct_max_price);
+    }
+
+    public function test_list_is_limited_by_period_but_open_requests_always_show(): void
+    {
+        $make = fn (string $no, string $status, $createdAt) => DB::table('asset_requests')->insert([
+            'company_id' => $this->companyId, 'request_no' => $no, 'item_name' => 'Barang ' . $no, 'quantity' => 1,
+            'reason' => 'Uji periode daftar', 'status' => $status, 'requested_by' => $this->staff->id,
+            'created_at' => $createdAt, 'updated_at' => $createdAt,
+        ]);
+        $make('PA-OLD-DONE', 'fulfilled', now()->subYears(2));
+        $make('PA-OLD-WAIT', 'pending', now()->subYears(2));
+        $make('PA-NEW-DONE', 'rejected', now()->subDays(5));
+
+        // Bawaan 3 bulan: yang lama & sudah selesai tidak tampil; yang masih menunggu tetap tampil.
+        $this->actingAs($this->admin)->get(route('asset-requests.index', ['status' => 'all']))->assertOk()
+            ->assertSee('PA-OLD-WAIT')->assertSee('PA-NEW-DONE')->assertDontSee('PA-OLD-DONE');
+
+        // Pilih tanggal sendiri mencakup 3 tahun → muncul.
+        $this->actingAs($this->admin)->get(route('asset-requests.index', [
+            'status' => 'all', 'period' => 'custom', 'from' => now()->subYears(3)->toDateString(), 'to' => today()->toDateString(),
+        ]))->assertOk()->assertSee('PA-OLD-DONE');
+
+        // 30 hari & hanya yang ditolak.
+        $this->actingAs($this->admin)->get(route('asset-requests.index', ['status' => 'rejected', 'period' => '30']))->assertOk()
+            ->assertSee('PA-NEW-DONE')->assertDontSee('PA-OLD-DONE');
     }
 }

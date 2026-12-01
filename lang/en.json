@@ -2130,5 +2130,14 @@
     "Jumlah unit yang dihapus": "Units to dispose",
     "dari :p1": "of :p1",
     "Sebagian saja (mis. 2 lampu rusak): unit tersebut dipisah menjadi aset tersendiri lalu dihapuskan; sisanya tetap aktif dengan nilai proporsional.": "Only some (e.g. 2 broken lamps): those units are split into a separate asset and disposed; the rest stays active with a proportional value.",
-    "Aset kelompok (jumlah unit) & penghapusan sebagian": "Grouped assets (quantity) & partial disposal"
+    "Aset kelompok (jumlah unit) & penghapusan sebagian": "Grouped assets (quantity) & partial disposal",
+    "Tanggal dibutuhkan wajib diisi.": "The needed-by date is required.",
+    "Tanggal dibutuhkan tidak boleh sebelum hari ini.": "The needed-by date cannot be before today.",
+    "Saat ini hanya :p1 orang yang berhak menyetujui. Pengaju tidak bisa menyetujui pengajuannya sendiri, jadi pengajuan Administrator tidak akan bisa diputuskan. Tambahkan izin \"Approve Asset Request\" / \"Approve Asset Disposal\" ke role lain (mis. Manager) di Role & Permission sebelum mengaktifkan.": "Currently only :p1 person can approve. Requesters cannot approve their own requests, so an Administrator's request could never be decided. Add the \"Approve Asset Request\" / \"Approve Asset Disposal\" permission to another role (e.g. Manager) in Role & Permission before enabling this.",
+    "30 hari terakhir": "Last 30 days",
+    "3 bulan terakhir": "Last 3 months",
+    "6 bulan terakhir": "Last 6 months",
+    "1 tahun terakhir": "Last 1 year",
+    "Pilih tanggal": "Choose dates",
+    "Menampilkan pengajuan :p1 – :p2. Permintaan yang masih menunggu persetujuan atau belum dicatat selalu tampil, berapa pun umurnya.": "Showing requests from :p1 – :p2. Requests still awaiting approval or not yet recorded are always shown, however old."
 }

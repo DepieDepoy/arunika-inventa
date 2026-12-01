@@ -58,16 +58,13 @@ class PlanFeatures
         ],
     ];
 
-    /** Teks singkat untuk kartu paket (landing & halaman Langganan), diterjemahkan lewat __(). */
+    /**
+     * Teks singkat untuk kartu paket (landing & halaman Langganan), diterjemahkan lewat __().
+     * Sengaja dibatasi agar kartu harga tidak terlalu panjang; fitur lain tetap tercatat di CATALOG.
+     */
     public const PUBLIC_LABELS = [
         self::ORG_STRUCTURE => 'Struktur organisasi: departemen, level jabatan & atasan',
         self::APPROVAL_CHAIN => 'Approval berjenjang mengikuti atasan',
-        self::MAINTENANCE_CHECKLIST => 'Checklist maintenance seragam per jenis aset',
-        self::MAINTENANCE_CONFIRMATION => 'Konfirmasi hasil perbaikan oleh pelapor',
-        self::MULTI_ENTITY => 'Multi-PT: banyak anak perusahaan dalam satu akun',
-        self::PUBLIC_COMPLAINT => 'QR keluhan & laporan kondisi tidak aman',
-        self::HANDOVER_DOCUMENT => 'BAST otomatis + konfirmasi penerima',
-        self::ASSET_GROUP => 'Aset kelompok (jumlah unit) & penghapusan sebagian',
     ];
 
     /**

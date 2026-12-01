@@ -49,11 +49,34 @@
                 <a href="{{ route('asset-requests.create') }}" class="btn btn-primary"><i class="bi bi-plus-lg me-1"></i>{{ __('Ajukan Permintaan') }}</a>
             @endif
         </div>
-        <div class="ar-tabs mt-3">
-            <a href="{{ route('asset-requests.index') }}" class="{{ $status === '' ? 'on' : '' }}">{{ __('Semua') }} · {{ (int) $counts->sum() }}</a>
-            @foreach(\App\Models\AssetRequest::STATUSES as $k => $label)
-                <a href="{{ route('asset-requests.index', ['status' => $k]) }}" class="{{ $status === $k ? 'on' : '' }}">{{ __($label) }} · {{ (int) ($counts[$k] ?? 0) }}</a>
-            @endforeach
+        @php
+            $periodQuery = array_filter(['period' => $period, 'from' => $period === 'custom' ? $from->toDateString() : null, 'to' => $period === 'custom' ? $to->toDateString() : null]);
+        @endphp
+        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mt-3">
+            <div class="ar-tabs">
+                <a href="{{ route('asset-requests.index', ['status' => 'all'] + $periodQuery) }}" class="{{ $status === '' ? 'on' : '' }}">{{ __('Semua') }} · {{ (int) $counts->sum() }}</a>
+                @foreach(\App\Models\AssetRequest::STATUSES as $k => $label)
+                    <a href="{{ route('asset-requests.index', ['status' => $k] + $periodQuery) }}" class="{{ $status === $k ? 'on' : '' }}">{{ __($label) }} · {{ (int) ($counts[$k] ?? 0) }}</a>
+                @endforeach
+            </div>
+            <form method="GET" class="d-flex flex-wrap gap-2 align-items-center" id="arPeriod">
+                <input type="hidden" name="status" value="{{ $status === '' ? 'all' : $status }}">
+                <select name="period" class="form-select form-select-sm" style="width:auto" onchange="document.getElementById('arCustom').classList.toggle('d-none', this.value !== 'custom'); if (this.value !== 'custom') this.form.submit();">
+                    @foreach(\App\Models\AssetRequest::PERIODS as $k => $label)
+                        <option value="{{ $k }}" @selected($period === $k)>{{ __($label) }}</option>
+                    @endforeach
+                </select>
+                <span id="arCustom" class="d-flex gap-1 align-items-center {{ $period === 'custom' ? '' : 'd-none' }}">
+                    <input type="date" name="from" class="form-control form-control-sm" value="{{ $from->toDateString() }}" max="{{ today()->toDateString() }}">
+                    <span class="text-muted small">–</span>
+                    <input type="date" name="to" class="form-control form-control-sm" value="{{ $to->toDateString() }}" max="{{ today()->toDateString() }}">
+                    <button class="btn btn-sm btn-primary">{{ __('Tampilkan') }}</button>
+                </span>
+            </form>
+        </div>
+        <div class="small text-muted mt-2">
+            <i class="bi bi-info-circle"></i>
+            {{ __('Menampilkan pengajuan :p1 – :p2. Permintaan yang masih menunggu persetujuan atau belum dicatat selalu tampil, berapa pun umurnya.', ['p1' => $from->translatedFormat('d M Y'), 'p2' => $to->translatedFormat('d M Y')]) }}
         </div>
     </div>
 

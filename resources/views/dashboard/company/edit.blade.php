@@ -96,6 +96,12 @@
                                 <input class="form-check-input" type="checkbox" role="switch" name="asset_requires_approval" value="1" id="cpAssetApproval" @checked(old('asset_requires_approval', $company->asset_requires_approval))>
                                 <label class="form-check-label" for="cpAssetApproval">{{ __('Aset baru wajib diajukan & disetujui') }}</label>
                             </div>
+                            @if($assetApprovers < 2 || $disposalApprovers < 2)
+                                <div class="alert alert-warning small py-2 my-2">
+                                    <i class="bi bi-exclamation-triangle me-1"></i>
+                                    {{ __('Saat ini hanya :p1 orang yang berhak menyetujui. Pengaju tidak bisa menyetujui pengajuannya sendiri, jadi pengajuan Administrator tidak akan bisa diputuskan. Tambahkan izin "Approve Asset Request" / "Approve Asset Disposal" ke role lain (mis. Manager) di Role & Permission sebelum mengaktifkan.', ['p1' => min($assetApprovers, $disposalApprovers)]) }}
+                                </div>
+                            @endif
                             <div class="cp-help mt-1">{{ __('Bila aktif, aset baru diajukan lewat menu Permintaan Aset dan baru dicatat setelah disetujui. Pengguna dengan hak "Input aset langsung" (Administrator otomatis punya) tetap bisa menambah aset langsung dengan alasan wajib; tercatat dan penyetuju diberi tahu. Import Excel tetap bisa dipakai untuk aset lama.') }}</div>
                             <div class="row g-2 align-items-center mt-1">
                                 <div class="col-sm-7"><label class="form-label small mb-0" for="cpAssetMax">{{ __('Aset dengan harga sampai nilai ini boleh langsung dicatat (opsional)') }}</label></div>
