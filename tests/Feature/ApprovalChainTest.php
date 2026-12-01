@@ -352,7 +352,7 @@ class ApprovalChainTest extends TestCase
         $book->getActiveSheet()->fromArray([
             ['NIK', 'Nama', 'Jabatan', 'Level', 'Departemen', 'NIK Atasan'],
             ['B001', 'Bos', 'Head of IT', 'Head', 'IT', ''],
-            ['E001', 'Pegawai', 'Programmer', 'Staf', 'IT', 'B001'],
+            ['E001', 'Pegawai', 'Programmer', '1', 'IT', 'B001'], // angka urutan 1 = Staf
             ['X999', 'Tidak ada', '', '', '', ''],
         ]);
         $path = tempnam(sys_get_temp_dir(), 'org') . '.xlsx';
@@ -374,6 +374,16 @@ class ApprovalChainTest extends TestCase
         $this->assertSame($boss->id, (int) $emp->superior_id);
         $this->assertSame('Staf', $emp->jobLevel->name);
         $this->assertSame('IT', $emp->department->name);
+        // Template unduhan: sheet Struktur (pertama), Level, Departemen, Petunjuk + dropdown Level.
+        $download = $this->actingAs($admin)->get(route('organization.import.template'));
+        $download->assertOk();
+        $tmp = tempnam(sys_get_temp_dir(), 'tpl') . '.xlsx';
+        file_put_contents($tmp, $download->streamedContent());
+        $loaded = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp);
+        $this->assertSame(['Struktur', 'Level', 'Departemen', 'Petunjuk'], $loaded->getSheetNames());
+        $this->assertSame('list', $loaded->getSheet(0)->getCell('D2')->getDataValidation()->getType());
+        @unlink($tmp);
+
         // Level baru ditaruh paling atas.
         $this->assertSame(8, JobLevel::query()->where('company_id', $this->companyId)->where('name', 'Head')->value('rank'));
         @unlink($path);

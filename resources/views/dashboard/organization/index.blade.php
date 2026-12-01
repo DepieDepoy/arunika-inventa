@@ -130,6 +130,7 @@
                         <div class="mb-3">
                             <label class="form-label small fw-bold">{{ __('Jabatan') }}</label>
                             <input type="text" name="job_title" class="form-control" maxlength="100" placeholder="{{ __('mis. HR Manager') }}">
+                            <div class="og-muted mt-1">{{ __('Nama posisi (teks bebas), mis. HR Manager, Teknisi AC.') }}</div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">{{ __('Level') }}</label>
@@ -137,6 +138,7 @@
                                 <option value="">—</option>
                                 @foreach($levelsDesc as $l)<option value="{{ $l->id }}">{{ $l->name }}</option>@endforeach
                             </select>
+                            <div class="og-muted mt-1">{{ __('Tingkatan untuk approval. HR Manager & IT Manager sama-sama level Manager.') }}</div>
                         </div>
                         <div class="mb-3">
                             <label class="form-label small fw-bold">{{ __('Departemen') }}</label>
@@ -392,6 +394,28 @@
                         <li>{{ __('Sel kosong berarti data tidak diubah.') }}</li>
                         <li>{{ __('Level dan departemen yang belum ada dibuat otomatis.') }}</li>
                     </ul>
+                </div>
+
+                {{-- CARA PENGISIAN --}}
+                <div class="og-card p-3 p-md-4 mt-4">
+                    <h6 class="fw-bold mb-2"><i class="bi bi-info-circle me-1 text-primary"></i>{{ __('Cara pengisian kolom') }}</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm og-table mb-2">
+                            <thead><tr><th>{{ __('Kolom') }}</th><th>{{ __('Isi') }}</th><th>{{ __('Contoh') }}</th></tr></thead>
+                            <tbody>
+                                <tr><td><b>NIK</b> *</td><td>{{ __('NIK karyawan, sama persis dengan data user. Jangan diubah.') }}</td><td><code>220145</code></td></tr>
+                                <tr><td><b>{{ __('Nama') }}</b></td><td>{{ __('Hanya untuk memudahkan membaca; tidak ikut diubah.') }}</td><td>Budi Santoso</td></tr>
+                                <tr><td><b>{{ __('Jabatan') }}</b></td><td>{{ __('Nama posisi yang tertulis di SK / kartu nama. Teks bebas, hanya untuk tampilan & dokumen.') }}</td><td>HR Manager, Teknisi AC, Staff Accounting</td></tr>
+                                <tr><td><b>{{ __('Level') }}</b></td><td>{{ __('Tingkatan untuk approval. Tulis NAMA level (bukan angka) sesuai tab Level Jabatan. Di Excel bisa dipilih dari daftar.') }}</td><td>{{ $levels->sortByDesc('rank')->pluck('name')->take(4)->implode(', ') ?: 'Staff, Supervisor, Manager' }}</td></tr>
+                                <tr><td><b>{{ __('Departemen') }}</b></td><td>{{ __('Nama departemen / bagian. Bila belum ada akan dibuat.') }}</td><td>HR & GA, IT, Finance</td></tr>
+                                <tr><td><b>{{ __('NIK Atasan') }}</b></td><td>{{ __('NIK atasan langsung (bukan nama). Kosongkan untuk pimpinan tertinggi.') }}</td><td><code>210033</code></td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="og-muted">
+                        <b>{{ __('Bedanya Jabatan dan Level:') }}</b>
+                        {{ __('"HR Manager" dan "IT Manager" adalah jabatan berbeda, tetapi levelnya sama-sama "Manager". Aturan approval memakai Level, sehingga cukup ditulis sekali untuk semua departemen.') }}
+                    </div>
                 </div>
             </div>
             <div class="col-lg-7">

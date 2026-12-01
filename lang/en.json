@@ -1901,5 +1901,19 @@
     "Checklist Genset": "Generator Checklist",
     "Checklist APAR": "Fire Extinguisher Checklist",
     "Checklist Komputer / Laptop": "Computer / Laptop Checklist",
-    "Checklist Lampu Ruangan": "Room Lighting Checklist"
+    "Checklist Lampu Ruangan": "Room Lighting Checklist",
+    "Cara pengisian kolom": "How to fill in the columns",
+    "Isi": "Content",
+    "Contoh": "Example",
+    "NIK karyawan, sama persis dengan data user. Jangan diubah.": "Employee ID, exactly as in the user data. Do not change it.",
+    "Hanya untuk memudahkan membaca; tidak ikut diubah.": "For reading only; it is not updated.",
+    "Nama posisi yang tertulis di SK / kartu nama. Teks bebas, hanya untuk tampilan & dokumen.": "Position name as on the appointment letter / business card. Free text, for display & documents only.",
+    "Tingkatan untuk approval. Tulis NAMA level (bukan angka) sesuai tab Level Jabatan. Di Excel bisa dipilih dari daftar.": "Rank used for approvals. Write the level NAME (not a number) as in the Job Levels tab. In Excel you can pick it from a list.",
+    "Nama departemen / bagian. Bila belum ada akan dibuat.": "Department / section name. Created if it does not exist.",
+    "NIK atasan langsung (bukan nama). Kosongkan untuk pimpinan tertinggi.": "Direct superior's employee ID (not the name). Leave empty for the top leader.",
+    "Bedanya Jabatan dan Level:": "Job title vs level:",
+    "\"HR Manager\" dan \"IT Manager\" adalah jabatan berbeda, tetapi levelnya sama-sama \"Manager\". Aturan approval memakai Level, sehingga cukup ditulis sekali untuk semua departemen.": "\"HR Manager\" and \"IT Manager\" are different job titles but both are level \"Manager\". Approval rules use the level, so one rule covers every department.",
+    "Nama posisi (teks bebas), mis. HR Manager, Teknisi AC.": "Position name (free text), e.g. HR Manager, AC Technician.",
+    "Tingkatan untuk approval. HR Manager & IT Manager sama-sama level Manager.": "Rank used for approvals. HR Manager & IT Manager are both level Manager.",
+    "Level \":p1\" tidak dikenal. Tulis nama level, mis. Manager.": "Level \":p1\" is unknown. Write the level name, e.g. Manager."
 }
