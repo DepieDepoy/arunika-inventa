@@ -715,6 +715,7 @@
                                 <input
                                     type="number"
                                     name="purchase_price"
+                                    data-money
                                     class="form-control"
                                     min="0"
                                     value="{{ old('purchase_price', $asset->purchase_price) }}"
@@ -872,6 +873,7 @@
                                 <input
                                     type="number"
                                     name="residual_value"
+                                    data-money
                                     class="form-control"
                                     min="0"
                                     value="{{ old('residual_value', $asset->residual_value) }}"

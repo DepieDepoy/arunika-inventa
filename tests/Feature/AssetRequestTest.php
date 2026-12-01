@@ -109,6 +109,23 @@ class AssetRequestTest extends TestCase
         $this->actingAs($this->staff)->get(route('assets.create'))->assertOk();
     }
 
+    public function test_money_with_thousand_dots_is_saved_as_number(): void
+    {
+        $this->storeAsset($this->staff, ['purchase_price' => '25.000.000', 'residual_value' => '1.500.000'])->assertOk();
+        $asset = Asset::withoutGlobalScopes()->firstOrFail();
+        $this->assertEquals(25000000, (float) $asset->purchase_price);
+        $this->assertEquals(1500000, (float) $asset->residual_value);
+
+        $this->actingAs($this->staff)->post(route('asset-requests.store'), [
+            'item_name' => 'Proyektor', 'quantity' => 1, 'estimated_price' => '7.250.000', 'reason' => 'Ruang meeting baru di lantai 3',
+        ])->assertSessionHasNoErrors();
+        $this->assertEquals(7250000, (float) AssetRequest::firstOrFail()->estimated_price);
+
+        // Angka mentah (mis. dari aplikasi mobile) tidak berubah.
+        $this->assertSame('15000000.50', \App\Http\Middleware\NormalizeMoneyInput::toNumber('15000000.50'));
+        $this->assertSame('1250000.5', \App\Http\Middleware\NormalizeMoneyInput::toNumber('1.250.000,5'));
+    }
+
     public function test_on_blocks_direct_entry_without_permission(): void
     {
         $this->approvalOn();

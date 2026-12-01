@@ -65,6 +65,8 @@ return Application::configure(basePath: dirname(__DIR__))
             \App\Http\Middleware\EnsurePasswordChanged::class,
             // Bahasa dashboard web mengikuti pilihan user (users.locale), bawaan Indonesia.
             \App\Http\Middleware\SetUserLocale::class,
+            // Nilai uang bertitik ribuan dari form (25.000.000) dikembalikan ke angka.
+            \App\Http\Middleware\NormalizeMoneyInput::class,
         ]);
 
         // Perusahaan ditangguhkan & password awal juga berlaku untuk API mobile.

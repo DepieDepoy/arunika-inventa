@@ -118,6 +118,7 @@
 </div>
 
 <script src="{{ asset('assets/js/core/libs.min.js') }}"></script>
+<script src="{{ asset('assets/js/money-input.js') }}?v=1"></script>
 @include('dashboard.components.sweetalert')
 @yield('js')
 </body>

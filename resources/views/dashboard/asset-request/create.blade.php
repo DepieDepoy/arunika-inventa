@@ -38,7 +38,7 @@
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold">{{ __('Perkiraan harga / unit') }}</label>
-                        <div class="input-group"><span class="input-group-text">Rp</span><input type="number" name="estimated_price" class="form-control" min="0" step="1" value="{{ old('estimated_price') }}"></div>
+                        <div class="input-group"><span class="input-group-text">Rp</span><input type="number" name="estimated_price" data-money class="form-control" min="0" step="1" value="{{ old('estimated_price') }}"></div>
                     </div>
                     <div class="col-md-4">
                         <label class="form-label small fw-bold">{{ __('Dibutuhkan tanggal') }}</label>

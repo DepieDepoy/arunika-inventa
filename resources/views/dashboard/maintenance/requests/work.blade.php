@@ -855,6 +855,7 @@
                             <input
                                 type="number"
                                 name="cost"
+                                data-money
                                 id="maintenanceCost"
                                 class="form-control"
                                 min="0"

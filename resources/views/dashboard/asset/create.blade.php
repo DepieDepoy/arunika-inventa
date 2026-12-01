@@ -680,6 +680,7 @@
                                 <input
                                     type="number"
                                     name="purchase_price"
+                                    data-money
                                     class="form-control"
                                     min="0"
                                     placeholder="0"
@@ -838,6 +839,7 @@
                                 <input
                                     type="number"
                                     name="residual_value"
+                                    data-money
                                     class="form-control"
                                     min="0"
                                     placeholder="0"

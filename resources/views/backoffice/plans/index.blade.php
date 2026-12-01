@@ -128,7 +128,7 @@
                                     <label class="form-label">Per bulan</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text">Rp</span>
-                                        <input type="number" class="form-control price-m" name="{{ $p }}[price_monthly]" min="0" step="1" value="{{ $o('price_monthly', (int) $plan->price_monthly) }}" required>
+                                        <input type="number" data-money class="form-control price-m" name="{{ $p }}[price_monthly]" min="0" step="1" value="{{ $o('price_monthly', (int) $plan->price_monthly) }}" required>
                                     </div>
                                     <div class="pl-hint price-m-hint"></div>
                                 </div>
@@ -136,7 +136,7 @@
                                     <label class="form-label">Per tahun</label>
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text">Rp</span>
-                                        <input type="number" class="form-control price-y" name="{{ $p }}[price_yearly]" min="0" step="1" value="{{ $o('price_yearly', (int) $plan->price_yearly) }}" required>
+                                        <input type="number" data-money class="form-control price-y" name="{{ $p }}[price_yearly]" min="0" step="1" value="{{ $o('price_yearly', (int) $plan->price_yearly) }}" required>
                                     </div>
                                     <div class="pl-hint yearly-hint"></div>
                                 </div>
@@ -258,14 +258,14 @@
                                 <label class="form-label small fw-bold mb-1">Harga / bulan</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">Rp</span>
-                                    <input type="number" class="form-control" name="storage[price_monthly]" min="0" step="1" value="{{ old('storage.price_monthly', (int) $storage->price_monthly) }}" required>
+                                    <input type="number" data-money class="form-control" name="storage[price_monthly]" min="0" step="1" value="{{ old('storage.price_monthly', (int) $storage->price_monthly) }}" required>
                                 </div>
                             </div>
                             <div class="col-sm-6 col-xl-3">
                                 <label class="form-label small fw-bold mb-1">Harga / tahun</label>
                                 <div class="input-group input-group-sm">
                                     <span class="input-group-text">Rp</span>
-                                    <input type="number" class="form-control" name="storage[price_yearly]" min="0" step="1" value="{{ old('storage.price_yearly', (int) $storage->price_yearly) }}" required>
+                                    <input type="number" data-money class="form-control" name="storage[price_yearly]" min="0" step="1" value="{{ old('storage.price_yearly', (int) $storage->price_yearly) }}" required>
                                 </div>
                             </div>
                             <div class="col-sm-6 col-xl-3">
@@ -306,7 +306,7 @@
         const hint = card.querySelector('.yearly-hint'), equiv = card.querySelector('.per-month-equiv');
         if (m && y && hint) {
             const update = function () {
-                const monthly = parseInt(m.value || 0, 10), yearly = parseInt(y.value || 0, 10);
+                const monthly = parseInt(VasetraMoney.raw(m) || 0, 10), yearly = parseInt(VasetraMoney.raw(y) || 0, 10);
                 hint.className = 'pl-hint yearly-hint';
                 if (!monthly || !yearly) { hint.textContent = ''; if (equiv) equiv.textContent = ''; return; }
                 const saved = monthly * 12 - yearly;

@@ -104,7 +104,7 @@
                         <label class="form-label" for="lcProceeds">{{ __('Hasil penjualan / nilai ganti') }}</label>
                         <div class="input-group">
                             <span class="input-group-text">{{ __('Rp') }}</span>
-                            <input type="number" name="proceeds" id="lcProceeds" class="form-control" min="0" step="1" value="{{ old('proceeds', 0) }}">
+                            <input type="number" name="proceeds" data-money id="lcProceeds" class="form-control" min="0" step="1" value="{{ old('proceeds', 0) }}">
                         </div>
                         <div class="form-text">{{ __('Isi 0 bila tidak ada uang yang diterima.') }}</div>
                     </div>

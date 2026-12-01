@@ -102,7 +102,7 @@
                                 <div class="col-sm-5">
                                     <div class="input-group input-group-sm">
                                         <span class="input-group-text">Rp</span>
-                                        <input type="number" min="0" step="1" class="form-control" id="cpAssetMax" name="asset_direct_max_price" value="{{ old('asset_direct_max_price', $company->asset_direct_max_price !== null ? (int) $company->asset_direct_max_price : '') }}" placeholder="{{ __('kosong = semua wajib diajukan') }}">
+                                        <input type="number" min="0" step="1" class="form-control" id="cpAssetMax" name="asset_direct_max_price" data-money value="{{ old('asset_direct_max_price', $company->asset_direct_max_price !== null ? (int) $company->asset_direct_max_price : '') }}" placeholder="{{ __('kosong = semua wajib diajukan') }}">
                                     </div>
                                 </div>
                             </div>
