@@ -29,7 +29,7 @@ class PlanFeatures
         ],
         self::MAINTENANCE_CHECKLIST => [
             'Checklist maintenance',
-            'Template checklist per kategori/subkategori (AC, kendaraan, genset, dll) yang wajib diisi teknisi.',
+            'Template checklist per kategori/subkategori (AC, kendaraan, genset, dll) yang wajib diisi teknisi. Bawaan: Enterprise.',
         ],
     ];
 

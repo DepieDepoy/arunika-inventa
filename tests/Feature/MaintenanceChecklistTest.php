@@ -48,7 +48,7 @@ class MaintenanceChecklistTest extends TestCase
             'subscription_plan' => 'free', 'subscription_status' => 'active', 'created_at' => now(), 'updated_at' => now(),
         ]);
         Subscription::create([
-            'company_id' => $this->companyId, 'plan_id' => Plan::where('plan_code', 'PROFESSIONAL')->value('id'), 'kind' => 'regular',
+            'company_id' => $this->companyId, 'plan_id' => Plan::where('plan_code', 'ENTERPRISE')->value('id'), 'kind' => 'regular',
             'billing_cycle' => 'monthly', 'price' => 0, 'total_price' => 0, 'total_storage_bytes' => 1073741824,
             'start_date' => today()->subDay(), 'end_date' => today()->addMonth(), 'status' => 'active', 'payment_status' => 'paid',
         ]);
@@ -178,10 +178,23 @@ class MaintenanceChecklistTest extends TestCase
         $this->assertSame(0, MaintenanceChecklist::count());
     }
 
+    public function test_seeder_installs_ac_and_car_examples_once(): void
+    {
+        $this->seed(\Database\Seeders\ChecklistTemplateSeeder::class);
+        $this->seed(\Database\Seeders\ChecklistTemplateSeeder::class);
+
+        $names = ChecklistTemplate::where('company_id', $this->companyId)->orderBy('name')->pluck('name')->all();
+        $this->assertSame(['Checklist AC Split', 'Checklist Kendaraan (Mobil)'], $names);
+        // Otomatis terpasang ke subkategori "AC Split", bukan ke "TV".
+        $ac = ChecklistTemplate::where('name', 'Checklist AC Split')->first();
+        $this->assertSame([$this->subAc], $ac->targets()->pluck('sub_category_id')->map(fn ($v) => (int) $v)->all());
+    }
+
     public function test_feature_follows_plan(): void
     {
         $this->acTemplate();
-        Subscription::query()->update(['plan_id' => Plan::where('plan_code', 'STARTER')->value('id')]);
+        // Hanya Enterprise: Professional tidak termasuk.
+        Subscription::query()->update(['plan_id' => Plan::where('plan_code', 'PROFESSIONAL')->value('id')]);
         PlanFeatures::flush();
 
         // Paket tanpa fitur: checklist tidak diminta, menu tertutup.

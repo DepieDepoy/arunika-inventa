@@ -101,14 +101,23 @@
     <div class="row g-3 mb-4">
         <div class="col-xl-8">
             <div class="cms-card h-100" id="users">
-                <div class="bx-h"><div><h6>User ({{ bx_num($users->total()) }})</h6><div class="hint">Akun di perusahaan ini</div></div></div>
+                <div class="bx-h"><div><h6>User ({{ bx_num($users->total()) }})</h6><div class="hint">Akun di perusahaan ini{{ $userSearch !== '' ? ' · hasil pencarian' : '' }}</div></div></div>
+                <form method="GET" action="{{ route('backoffice.customers.show', $company->id) }}#users" class="d-flex gap-2 flex-wrap px-3 pt-2">
+                    <div class="input-group" style="max-width:420px">
+                        <span class="input-group-text"><i class="bi bi-search"></i></span>
+                        <input type="search" name="user_q" value="{{ $userSearch }}" class="form-control" placeholder="Cari nama, email, no. HP, NIK">
+                    </div>
+                    <button class="btn btn-primary">Cari</button>
+                    @if($userSearch !== '')<a href="{{ route('backoffice.customers.show', $company->id) }}#users" class="btn btn-outline-secondary">Reset</a>@endif
+                    <a href="{{ route('backoffice.customers.users.export', array_filter(['company' => $company->id, 'user_q' => $userSearch])) }}" class="btn btn-outline-success ms-md-auto"><i class="bi bi-file-earmark-excel me-1"></i> Export Excel</a>
+                </form>
                 <div class="table-responsive mt-2">
                     <table class="table align-middle mb-0 bx-table">
                         <thead><tr><th>Nama</th><th>Role</th><th>Kontak</th><th>Login terakhir</th><th>Status</th></tr></thead>
                         <tbody>
-                            @foreach($users as $u)
+                            @forelse($users as $u)
                                 <tr>
-                                    <td class="fw-bold text-dark">{{ $u->name }}</td>
+                                    <td class="fw-bold text-dark">{{ $u->name }}@if($u->nik)<small class="d-block text-muted fw-normal">NIK {{ $u->nik }}</small>@endif</td>
                                     <td>{{ $u->role?->role_name ?? '—' }}</td>
                                     <td>{{ $u->email }}<small class="d-block text-muted">{{ $u->phone }}</small></td>
                                     <td class="text-nowrap">{{ $u->last_login_at ? \Illuminate\Support\Carbon::parse($u->last_login_at)->locale('id')->diffForHumans() : '—' }}<small class="d-block text-muted">{{ $u->last_login_ip }}</small></td>
@@ -118,7 +127,9 @@
                                         @else<span class="bx-st paid">Aktif</span>@endif
                                     </td>
                                 </tr>
-                            @endforeach
+                            @empty
+                                <tr><td colspan="5" class="text-center text-muted py-4">{{ $userSearch !== '' ? 'Tidak ada user yang cocok.' : 'Belum ada user.' }}</td></tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>

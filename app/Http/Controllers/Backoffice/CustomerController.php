@@ -102,11 +102,12 @@ class CustomerController extends Controller
     {
         $company = $this->directory->find($company->id) ?? $this->directory->decorate($company);
 
-        $users = User::query()
-            ->where('company_id', $company->id)
+        // Server side: hanya 15 baris per halaman yang diambil dari database.
+        $userSearch = mb_substr(trim((string) request()->query('user_q', '')), 0, 100);
+        $users = $this->usersQuery($company, $userSearch)
             ->with('role:id,role_name,role_code')
             ->orderBy('id')
-            ->paginate(15, ['id', 'company_id', 'role_id', 'name', 'email', 'phone', 'status', 'email_verified_at', 'last_login_at', 'last_login_ip', 'created_at'], 'users_page')
+            ->paginate(15, ['id', 'company_id', 'role_id', 'name', 'nik', 'email', 'phone', 'status', 'email_verified_at', 'last_login_at', 'last_login_ip', 'created_at'], 'users_page')
             ->withQueryString()
             ->fragment('users');
 
@@ -134,7 +135,46 @@ class CustomerController extends Controller
 
         $signup = AnalyticsHit::query()->where('event', AnalyticsHit::SIGNUP)->where('company_id', $company->id)->first();
 
-        return view('backoffice.customers.show', compact('company', 'users', 'subscriptions', 'payments', 'activity', 'signup'));
+        return view('backoffice.customers.show', compact('company', 'users', 'userSearch', 'subscriptions', 'payments', 'activity', 'signup'));
+    }
+
+    /** Export seluruh user perusahaan (mengikuti pencarian bila ada). */
+    public function exportUsers(Request $request, Company $company): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $search = mb_substr(trim((string) $request->query('user_q', '')), 0, 100);
+        $rows = $this->usersQuery($company, $search)
+            ->with(['role:id,role_name', 'branch:id,branch_name'])
+            ->orderBy('name')
+            ->limit(50000)
+            ->get(['id', 'company_id', 'role_id', 'branch_id', 'name', 'nik', 'email', 'phone', 'status', 'email_verified_at', 'last_login_at', 'created_at']);
+
+        $excel = new \App\Services\Reports\SpreadsheetExporter('Vasetra Backoffice', auth('backoffice')->user()?->name);
+        $excel->table('User', 'User ' . $company->company_name, [
+            ['key' => 'name', 'label' => 'Nama', 'width' => 26],
+            ['key' => 'nik', 'label' => 'NIK', 'width' => 16],
+            ['key' => 'email', 'label' => 'Email', 'width' => 30],
+            ['key' => 'phone', 'label' => 'No. HP', 'width' => 16],
+            ['label' => 'Role', 'width' => 18, 'value' => fn ($u) => $u->role?->role_name],
+            ['label' => 'Cabang', 'width' => 20, 'value' => fn ($u) => $u->branch?->branch_name ?? 'Kantor Pusat'],
+            ['label' => 'Status', 'width' => 16, 'value' => fn ($u) => (int) $u->status !== 1 ? 'Nonaktif' : ($u->email_verified_at ? 'Aktif' : 'Belum verifikasi')],
+            ['label' => 'Login terakhir', 'type' => 'datetime', 'width' => 18, 'value' => fn ($u) => $u->last_login_at],
+            ['label' => 'Terdaftar', 'type' => 'datetime', 'width' => 18, 'value' => fn ($u) => $u->created_at],
+        ], $rows, ($search !== '' ? 'Pencarian "' . $search . '" · ' : '') . $rows->count() . ' user');
+
+        BackofficeAudit::log('customer.users_exported', "Export user {$company->company_name}: {$rows->count()} baris");
+
+        return $excel->download('Vasetra-User-' . \Illuminate\Support\Str::slug($company->company_code ?: $company->company_name) . '-' . now()->format('Ymd-His'));
+    }
+
+    protected function usersQuery(Company $company, string $search): \Illuminate\Database\Eloquent\Builder
+    {
+        return User::query()
+            ->where('company_id', $company->id)
+            ->when($search !== '', function ($q) use ($search) {
+                $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search) . '%';
+                $q->where(fn ($w) => $w->where('name', 'like', $like)->orWhere('email', 'like', $like)
+                    ->orWhere('phone', 'like', $like)->orWhere('nik', 'like', $like));
+            });
     }
 
     /**

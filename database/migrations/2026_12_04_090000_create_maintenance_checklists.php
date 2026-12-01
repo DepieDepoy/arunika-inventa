@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Schema;
  * mengisi butir yang sama. Hasil pengisian disimpan sebagai salinan (label, tipe, batas)
  * sehingga riwayat tidak berubah walau template diedit kemudian.
  *
- * Fitur paket `maintenance_checklist` (Professional & Enterprise).
+ * Fitur paket `maintenance_checklist` (Enterprise).
  */
 return new class extends Migration
 {
@@ -82,7 +82,7 @@ return new class extends Migration
             $table->timestamps();
         });
 
-        DB::table('plans')->whereIn('plan_code', ['PROFESSIONAL', 'ENTERPRISE'])->get(['id', 'features'])->each(function ($plan) {
+        DB::table('plans')->whereIn('plan_code', ['ENTERPRISE'])->get(['id', 'features'])->each(function ($plan) {
             $features = (array) json_decode((string) $plan->features, true);
             if (!in_array('maintenance_checklist', $features, true)) {
                 $features[] = 'maintenance_checklist';

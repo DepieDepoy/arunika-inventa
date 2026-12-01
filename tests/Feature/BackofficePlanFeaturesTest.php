@@ -68,6 +68,21 @@ class BackofficePlanFeaturesTest extends TestCase
         $this->assertNull(Plan::where('plan_code', 'STARTER')->first()->features);
     }
 
+    public function test_customer_users_search_and_export(): void
+    {
+        $roleId = DB::table('roles')->insertGetId(['company_id' => $this->companyId, 'role_name' => 'Karyawan', 'role_code' => 'karyawan', 'status' => 1, 'created_at' => now(), 'updated_at' => now()]);
+        foreach (['Andi Pratama', 'Budi Santoso', 'Citra Lestari'] as $i => $name) {
+            \App\Models\User::factory()->create(['company_id' => $this->companyId, 'role_id' => $roleId, 'name' => $name, 'nik' => 'N' . $i, 'phone' => '0812000000' . $i]);
+        }
+
+        $this->actingAs($this->staff, 'backoffice')->get(route('backoffice.customers.show', ['company' => $this->companyId, 'user_q' => 'budi']))
+            ->assertOk()->assertSee('Budi Santoso')->assertDontSee('Citra Lestari')->assertSee('Export Excel');
+
+        $response = $this->actingAs($this->staff, 'backoffice')->get(route('backoffice.customers.users.export', ['company' => $this->companyId]));
+        $response->assertOk();
+        $this->assertStringContainsString('spreadsheetml', (string) $response->headers->get('Content-Type'));
+    }
+
     public function test_grant_and_revoke_complimentary_plan(): void
     {
         $this->assertFalse(PlanFeatures::has($this->companyId, PlanFeatures::ORG_STRUCTURE));

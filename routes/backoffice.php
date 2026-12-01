@@ -80,6 +80,7 @@ Route::prefix(config('backoffice.path', 'backoffice'))
                 Route::post('/customers/{company}/extend-trial', [CustomerController::class, 'extendTrial'])->whereNumber('company')->name('customers.extend-trial');
                 Route::post('/customers/{company}/status', [CustomerController::class, 'toggleStatus'])->whereNumber('company')->name('customers.status');
                 Route::post('/customers/{company}/refresh-storage', [CustomerController::class, 'refreshStorage'])->whereNumber('company')->name('customers.refresh-storage');
+                Route::get('/customers/{company}/users/export', [CustomerController::class, 'exportUsers'])->whereNumber('company')->name('customers.users.export');
                 Route::post('/customers/{company}/grant-plan', [CustomerController::class, 'grantPlan'])->whereNumber('company')->name('customers.grant-plan');
                 Route::post('/customers/{company}/revoke-plan', [CustomerController::class, 'revokePlan'])->whereNumber('company')->name('customers.revoke-plan');
 
