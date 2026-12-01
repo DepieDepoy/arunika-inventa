@@ -236,6 +236,137 @@ final class BranchAccess
         return $branches->first()->getAttribute('entity_id') !== null ? $branches : self::asTree($branches);
     }
 
+    /**
+     * Cakupan user untuk aplikasi (GET /me → user.scope):
+     *  level all    : Administrator Kantor Pusat (holding) — semua PT & cabang, branch_ids null
+     *  level entity : Administrator kantor induk PT — PT itu + cabang di bawahnya
+     *  level branch : user lain — cabangnya sendiri
+     */
+    public static function scopeInfo(User $user): array
+    {
+        $ids = self::restrictedBranchIds($user);
+        $level = $ids === null ? 'all' : (count($ids) > 1 ? 'entity' : 'branch');
+        $own = $user->branch_id ? Branch::query()->where('company_id', $user->company_id)->find($user->branch_id) : null;
+        $entity = $level === 'entity'
+            ? Branch::query()->where('company_id', $user->company_id)->find(self::restrictedBranchId($user))
+            : ($own?->entity() ?? self::headOffice((int) $user->company_id));
+
+        return [
+            'level' => $level,
+            'entity_id' => $entity ? (int) $entity->id : null,
+            'entity_name' => $entity ? Branch::nameOfEntity($entity) : null,
+            'branch_ids' => $ids,
+        ];
+    }
+
+    /**
+     * Cabang milik satu PT (untuk filter "semua cabang PT B").
+     *  - holding (Kantor Pusat) : Kantor Pusat + cabang yang tidak berada di bawah PT lain
+     *  - anak PT                : kantor induk PT + seluruh turunannya
+     *
+     * @return array<int>
+     */
+    public static function entityMemberIds(int $companyId, int $entityId): array
+    {
+        if ($entityId === (int) self::headOffice($companyId)->id) {
+            return self::asTree(Branch::query()->where('company_id', $companyId)->get())
+                ->filter(fn ($b) => (int) $b->entity_id === $entityId)
+                ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
+        }
+
+        return self::descendantIds($companyId, $entityId);
+    }
+
+    /**
+     * Daftar PT dalam cakupan user (fitur Multi-PT), masing-masing dengan cabangnya.
+     * Kosong bila perusahaan tidak memakai Multi-PT atau user hanya melihat satu cabang.
+     *
+     * @return array<int, array{id:int, name:string, branch_name:string, is_head_office:bool, branch_ids:array<int>}>
+     */
+    public static function entities(User $user): array
+    {
+        $companyId = (int) $user->company_id;
+        $scope = self::restrictedBranchIds($user);
+
+        if (!PlanFeatures::has($companyId, PlanFeatures::MULTI_ENTITY) || ($scope !== null && count($scope) < 2)) {
+            return [];
+        }
+
+        $hq = self::headOffice($companyId);
+
+        return Branch::query()->where('company_id', $companyId)
+            ->where(fn ($q) => $q->where('is_entity', true)->orWhereKey($hq->id))
+            ->when($scope !== null, fn ($q) => $q->whereKey($scope))
+            ->orderByDesc('is_head_office')->orderBy('branch_name')
+            ->get()
+            ->map(function (Branch $entity) use ($companyId, $scope) {
+                $ids = self::entityMemberIds($companyId, (int) $entity->id);
+
+                return [
+                    'id' => (int) $entity->id,
+                    'name' => Branch::nameOfEntity($entity),
+                    'branch_name' => $entity->branch_name,
+                    'is_head_office' => (bool) $entity->is_head_office,
+                    'branch_ids' => array_values($scope === null ? $ids : array_intersect($ids, $scope)),
+                ];
+            })
+            ->values()->all();
+    }
+
+    /**
+     * Filter dari parameter branch_id / entity_id, selalu di dalam cakupan user.
+     *  - branch_id diisi & boleh diakses → [branch_id]
+     *  - entity_id diisi                 → cabang PT itu ∩ cakupan
+     *  - selain itu / di luar cakupan    → cakupan user (NULL = semua cabang)
+     *
+     * @return array<int>|null
+     */
+    public static function filterIds(User $user, mixed $branchId = null, mixed $entityId = null): ?array
+    {
+        $scope = self::restrictedBranchIds($user);
+        $companyId = (int) $user->company_id;
+
+        if (is_numeric($branchId) && (int) $branchId > 0 && self::find($companyId, $branchId, $user)) {
+            return [(int) $branchId];
+        }
+
+        if (is_numeric($entityId) && (int) $entityId > 0
+            && Branch::query()->where('company_id', $companyId)->whereKey((int) $entityId)->exists()) {
+            $ids = self::entityMemberIds($companyId, (int) $entityId);
+            $ids = array_values($scope === null ? $ids : array_intersect($ids, $scope));
+
+            if ($ids) {
+                return $ids;
+            }
+        }
+
+        return $scope;
+    }
+
+    /**
+     * Filter dari request (?branch_id= / ?entity_id=) untuk daftar & ringkasan API.
+     * NULL = tanpa filter tambahan: parameter kosong, atau user hanya melihat satu cabang
+     * (cakupannya sudah dibatasi otomatis).
+     *
+     * @return array<int>|null
+     */
+    public static function requestFilter(\Illuminate\Http\Request $request, ?User $user = null): ?array
+    {
+        $user ??= $request->user();
+
+        if (!$user instanceof User || (!$request->filled('branch_id') && !$request->filled('entity_id'))) {
+            return null;
+        }
+
+        $scope = self::restrictedBranchIds($user);
+
+        if ($scope !== null && count($scope) < 2) {
+            return null;
+        }
+
+        return self::filterIds($user, $request->query('branch_id'), $request->query('entity_id'));
+    }
+
     /** Cakupan Administrator kantor induk PT, NULL bila user bukan admin PT. */
     protected static function entityBranchIds(User $user, int $own): ?array
     {

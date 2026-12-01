@@ -17,7 +17,8 @@ class DashboardController extends ApiController
     public function index(Request $request, DashboardMetrics $metrics, AccountPresenter $presenter): JsonResponse
     {
         $user = $request->user();
-        $m = $metrics->build($user);
+        // ?branch_id= / ?entity_id= : holding & admin PT (di dalam cakupannya).
+        $m = $metrics->build($user, \App\Support\BranchAccess::requestFilter($request, $user));
 
         $data = [
             'kpi' => [
@@ -77,6 +78,17 @@ class DashboardController extends ApiController
             'subscription' => $presenter->subscription($user),
             'unread_notifications' => $user->unreadNotifications()->count(),
         ];
+
+        // Angka perusahaan (nilai aset, biaya, tren, komposisi) hanya untuk izin report.view —
+        // sama dengan aturan grafik Beranda di aplikasi. Kunci tetap ada agar aplikasi lama aman.
+        $data['company_stats'] = $user->hasPermission('report.view');
+        if (!$data['company_stats']) {
+            $data['kpi']['asset_value'] = 0;
+            $data['kpi']['maintenance_cost_this_year'] = 0;
+            $data['trend'] = [];
+            $data['asset_conditions'] = [];
+            $data['asset_categories'] = [];
+        }
 
         // Khusus administrator: kuota paket & aktivitas terbaru.
         if ($m['isAdministrator']) {

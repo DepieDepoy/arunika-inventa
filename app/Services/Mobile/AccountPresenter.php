@@ -83,6 +83,10 @@ class AccountPresenter
             // Cabang user; NULL = melihat semua cabang (kantor pusat).
             'branch' => \App\Http\Controllers\Api\V1\Branch\BranchController::presentBranch($user->branch),
             'branch_restricted' => \App\Support\BranchAccess::isRestricted($user),
+            // Cakupan data: all (holding) / entity (admin anak PT) / branch (cabang sendiri).
+            'scope' => \App\Support\BranchAccess::scopeInfo($user),
+            // Jabatan (Struktur organisasi, Enterprise); null bila fitur tidak aktif.
+            'position' => $user->positionInfo(),
             'must_change_password' => (bool) $user->must_change_password,
             'email_verified' => $user->hasVerifiedEmail(),
             'last_login_at' => $user->last_login_at

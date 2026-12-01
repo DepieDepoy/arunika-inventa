@@ -100,6 +100,20 @@ class NotificationController extends ApiController
             return ['screen' => 'calendar_event', 'id' => (int) $data['event_id']];
         }
 
+        // request_id pada notifikasi ini = id Permintaan Aset / pengajuan penghapusan, bukan request maintenance.
+        $type = (string) ($data['type'] ?? '');
+        $url = (string) ($data['url'] ?? '');
+
+        if ($type === 'asset_request') {
+            return str_contains($url, '/approvals')
+                ? ['screen' => 'approvals', 'id' => null]
+                : ['screen' => 'asset_request', 'id' => !empty($data['request_id']) ? (int) $data['request_id'] : null];
+        }
+
+        if ($type === 'asset_disposal_request') {
+            return ['screen' => 'approvals', 'id' => null];
+        }
+
         foreach (['maintenance_request_id', 'request_id'] as $key) {
             if (!empty($data[$key])) {
                 return ['screen' => 'maintenance_request', 'id' => (int) $data[$key]];

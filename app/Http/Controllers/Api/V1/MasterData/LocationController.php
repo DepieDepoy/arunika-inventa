@@ -28,6 +28,11 @@ class LocationController extends ApiController
     {
         $rows = $this->locations->options($request->user(), $request->filled('branch_id') ? $request->integer('branch_id') : null);
 
+        // ?entity_id= : lokasi semua cabang satu PT (holding / admin PT).
+        if (!$request->filled('branch_id') && ($filter = \App\Support\BranchAccess::requestFilter($request)) !== null) {
+            $rows = $rows->whereIn('branch_id', $filter)->values();
+        }
+
         return $this->ok([
             'locations' => $rows->map(fn (Location $l) => $this->present($l))->values(),
         ]);

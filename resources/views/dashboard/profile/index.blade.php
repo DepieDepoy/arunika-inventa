@@ -560,6 +560,17 @@
 
                         </div>
 
+                        {{-- Jabatan (Struktur organisasi, Enterprise) --}}
+                        @php($position = $user->positionInfo())
+                        @if($position)
+                            @foreach(['job_title' => 'Jabatan', 'job_level' => 'Level jabatan', 'department' => 'Departemen', 'superior' => 'Atasan langsung'] as $key => $label)
+                                <div class="profile-summary-item">
+                                    <div class="profile-summary-label">{{ __($label) }}</div>
+                                    <div class="profile-summary-value">{{ $position[$key] ?: '-' }}</div>
+                                </div>
+                            @endforeach
+                        @endif
+
 
                         {{-- =================================================
                              PHONE

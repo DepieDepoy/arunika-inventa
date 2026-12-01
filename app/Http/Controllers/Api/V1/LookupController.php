@@ -87,6 +87,9 @@ class LookupController extends ApiController
             ->where('status', 1)
             ->when($assetBranch, fn ($q) => $q->where('branch_id', $assetBranch))
             ->when(!$assetBranch && $request->filled('branch_id'), fn ($q) => $q->where('branch_id', $request->integer('branch_id')))
+            // ?entity_id= : user semua cabang satu PT (holding / admin PT).
+            ->when(!$assetBranch && !$request->filled('branch_id') && ($entityFilter = \App\Support\BranchAccess::requestFilter($request)) !== null,
+                fn ($q) => $q->whereIn('branch_id', $entityFilter))
             ->when($request->filled('search'), function ($q) use ($request) {
                 $term = '%' . trim((string) $request->query('search')) . '%';
                 $q->where(fn ($w) => $w->where('name', 'like', $term)->orWhere('email', 'like', $term));

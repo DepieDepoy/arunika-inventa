@@ -135,6 +135,26 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Jabatan dari Struktur organisasi (fitur paket org_structure), NULL bila fitur tidak aktif.
+     * Dipakai halaman Profil web & API mobile (/me, /profile).
+     */
+    public function positionInfo(): ?array
+    {
+        if (!\App\Support\PlanFeatures::has((int) $this->company_id, \App\Support\PlanFeatures::ORG_STRUCTURE)) {
+            return null;
+        }
+
+        $this->loadMissing(['jobLevel:id,name', 'department:id,name', 'superior:id,name']);
+
+        return [
+            'job_title' => $this->job_title,
+            'job_level' => $this->jobLevel?->name,
+            'department' => $this->department?->name,
+            'superior' => $this->superior?->name,
+        ];
+    }
+
+    /**
      * Aset yang menjadi tanggung jawab user.
      */
     public function assets(): \Illuminate\Database\Eloquent\Relations\HasMany

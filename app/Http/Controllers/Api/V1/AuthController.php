@@ -263,6 +263,12 @@ class AuthController extends Controller
             module: 'auth',
             description: 'Login ke aplikasi mobile',
             subject: $user,
+            // Riwayat perangkat: nama HP dari aplikasi (device_name) & versi aplikasi bila dikirim.
+            newValues: array_filter([
+                'device' => Str::limit(trim((string) $request->input('device_name')), 150, '') ?: null,
+                'app_version' => $request->header('X-App-Version') ?: null,
+                'ip' => $request->ip(),
+            ]),
             actor: $user,
         );
 

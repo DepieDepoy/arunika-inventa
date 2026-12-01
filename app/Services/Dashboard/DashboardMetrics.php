@@ -22,18 +22,31 @@ class DashboardMetrics
     ) {
     }
 
-    public function build(User $user): array
+    /**
+     * @param array<int>|null $branchIds filter tambahan (satu cabang / satu PT) di dalam
+     *                                   cakupan user; NULL = seluruh cakupan user.
+     */
+    public function build(User $user, ?array $branchIds = null): array
     {
         $companyId = (int) $user->company_id;
         $today = today();
+        // Bagian kunci cache untuk filter cabang/PT.
+        $f = $branchIds === null ? '' : ':f' . implode('-', $branchIds);
 
         // Aset dihapuskan (status 2) tidak lagi dihitung sebagai aset perusahaan.
-        $assetQuery = Asset::query()->where('company_id', $companyId)->inService();
+        $assetQuery = Asset::query()->where('company_id', $companyId)->inService()
+            ->when($branchIds !== null, fn ($q) => $q->whereIn('branch_id', $branchIds));
+
+        // Filter cabang/PT untuk maintenance (lewat cabang asetnya). Cakupan user sendiri
+        // sudah otomatis lewat ScopedByAssetBranch.
+        $byAsset = fn ($q) => $q->when($branchIds !== null, fn ($w) => $w->whereIn('asset_id', Asset::query()
+            ->select('id')->where('company_id', $companyId)->whereIn('branch_id', $branchIds)));
 
         // Jadwal maintenance yang masih terbuka.
         $openMaintenance = Maintenance::query()
             ->where('company_id', $companyId)
-            ->whereIn('status', ['scheduled', 'in_progress']);
+            ->whereIn('status', ['scheduled', 'in_progress'])
+            ->tap($byAsset);
 
         /*
         |--------------------------------------------------------------------------
@@ -51,7 +64,7 @@ class DashboardMetrics
         $lastMonthStart = $today->copy()->subMonthNoOverflow()->startOfMonth();
 
         // Di-cache per perusahaan + cakupan cabang; segar otomatis saat aset berubah (AssetStats).
-        $kpi = (object) AssetStats::remember($companyId, 'dashboard-kpi:' . $today->toDateString(), fn () => (array) (clone $assetQuery)
+        $kpi = (object) AssetStats::remember($companyId, 'dashboard-kpi:' . $today->toDateString() . $f, fn () => (array) (clone $assetQuery)
             ->toBase()
             ->selectRaw('COUNT(*) AS total')
             ->selectRaw('SUM(status = 1) AS active')
@@ -79,7 +92,7 @@ class DashboardMetrics
             ->count();
         $maintenanceOpen = (clone $openMaintenance)->count();
 
-        $requestQuery = MaintenanceRequest::query()->where('company_id', $companyId);
+        $requestQuery = MaintenanceRequest::query()->where('company_id', $companyId)->tap($byAsset);
         $requestPending = (clone $requestQuery)->where('status', 'pending')->count();
         $requestInProgress = (clone $requestQuery)->where('status', 'in_progress')->count();
 
@@ -87,6 +100,7 @@ class DashboardMetrics
             ->where('company_id', $companyId)
             ->where('status', 'completed')
             ->whereYear('maintenance_date', $today->year)
+            ->tap($byAsset)
             ->sum('cost');
 
         /*
@@ -98,7 +112,7 @@ class DashboardMetrics
         $months = collect(range(0, 11))->map(fn ($i) => $start->copy()->addMonthsNoOverflow($i));
 
         // Dikelompokkan di database (bukan memuat semua baris ke PHP).
-        $assetsPerMonth = collect(AssetStats::remember($companyId, 'dashboard-trend:' . $today->toDateString(), fn () => (clone $assetQuery)
+        $assetsPerMonth = collect(AssetStats::remember($companyId, 'dashboard-trend:' . $today->toDateString() . $f, fn () => (clone $assetQuery)
             ->toBase()
             ->where('created_at', '>=', $start)
             ->selectRaw("DATE_FORMAT(created_at, '%Y-%m') AS ym, COUNT(*) AS c")
@@ -110,6 +124,7 @@ class DashboardMetrics
             ->where('company_id', $companyId)
             ->whereDate('maintenance_date', '>=', $start)
             ->whereDate('maintenance_date', '<=', $today)
+            ->tap($byAsset)
             ->toBase()
             ->selectRaw("DATE_FORMAT(maintenance_date, '%Y-%m') AS ym, COUNT(*) AS c")
             ->groupBy('ym')
@@ -137,14 +152,14 @@ class DashboardMetrics
         |--------------------------------------------------------------------------
         */
 
-        $assetConditions = collect(AssetStats::remember($companyId, 'dashboard-conditions', fn () => (clone $assetQuery)
+        $assetConditions = collect(AssetStats::remember($companyId, 'dashboard-conditions' . $f, fn () => (clone $assetQuery)
             ->toBase()
             ->selectRaw('asset_condition, COUNT(*) as total')
             ->groupBy('asset_condition')
             ->pluck('total', 'asset_condition')
             ->all()));
 
-        $assetCategories = collect(AssetStats::remember($companyId, 'dashboard-categories', fn () => (clone $assetQuery)
+        $assetCategories = collect(AssetStats::remember($companyId, 'dashboard-categories' . $f, fn () => (clone $assetQuery)
             ->with('category:id,category_name')
             ->selectRaw('category_id, COUNT(*) as total')
             ->groupBy('category_id')

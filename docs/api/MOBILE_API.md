@@ -7,6 +7,14 @@ Panduan integrasi aplikasi Flutter (Android & iOS) dengan backend Vasetra.
 - **Autentikasi**: Bearer token (Laravel Sanctum), header `Authorization: Bearer <token>`
 - **Koleksi Postman**: [`Vasetra-Mobile-API.postman_collection.json`](Vasetra-Mobile-API.postman_collection.json)
 
+> **Pembaruan 2 Des 2026** (aditif, aplikasi lama tetap jalan):
+> - **Multi-PT di aplikasi**: `GET /me` → `user.scope` (`all` / `entity` / `branch`), `GET /branches` → `entities[]` + `in_scope`,
+>   dan parameter **`entity_id`** / `branch_id` di daftar & ringkasan. Lihat [Multi-PT](#multi-pt-holding--anak-pt--cabang).
+> - `GET /me` → `user.position` (jabatan dari Struktur organisasi, Enterprise).
+> - `GET /dashboard`: angka perusahaan (nilai aset, biaya, tren, komposisi) hanya terisi bila user punya `report.view`; penanda `company_stats`.
+> - Notifikasi `asset_request` → `target.screen = asset_request`; `asset_disposal_request` → `approvals` (dulu keliru `maintenance_request`).
+> - Audit trail login mobile menyimpan perangkat (`device_name`), versi aplikasi & IP.
+>
 > **Pembaruan 1 Des 2026** (semua aditif, aplikasi lama tetap jalan):
 > - **Login multi-perangkat**: login di HP lain tidak lagi mengeluarkan HP pertama (penyebab "baru 1 menit tiba-tiba ter-logout"). Kirim `device_id` saat login. Lihat [3.1](#31-publik--autentikasi).
 > - `GET /me` → objek baru **`features`** (fitur paket & pengaturan perusahaan, badge). Lihat [3.1](#31-publik--autentikasi).
@@ -340,6 +348,10 @@ Notifikasi rapat (`type: calendar_invitation`) hanya satu per aksi: *Undangan ra
 - `trend`: 12 bulan (`label`, `new_assets`, `total_assets`, `maintenance`).
 - `asset_conditions`, `asset_categories` (6 teratas).
 - `upcoming_maintenance` (6), `recent_assets` (5), `subscription`, `unread_notifications`.
+- `company_stats` (bool) = user punya `report.view`. Bila `false`, `kpi.asset_value`, `kpi.maintenance_cost_this_year` = 0 dan
+  `trend`, `asset_conditions`, `asset_categories` = `[]` → sembunyikan grafik Beranda.
+- Semua angka mengikuti cakupan user (cabang / PT). Holding & admin PT boleh mengirim `?entity_id=` atau `?branch_id=`
+  (lihat [Multi-PT](#multi-pt-holding--anak-pt--cabang)).
 - 👑 Tambahan untuk admin: `quota` (`users`/`assets`/`storage` → `used`, `limit`, `exceeded`) dan `recent_activity`.
 
 ### 3.5 Aset 🔐💳
@@ -696,6 +708,42 @@ Unduhan berupa file biner (bukan JSON) — simpan lalu buka dengan `open_filex` 
 | POST | `/branch-transfers/{id}/receive` | branch.receive | `location` (opsional, lokasi baru di cabang tujuan), `receive_notes` → `data.moved`, `data.skipped` |
 | POST | `/branch-transfers/{id}/cancel` | branch.transfer | Hanya selama `status = sent` |
 
+#### Multi-PT (holding / anak PT / cabang)
+
+Fitur paket `multi_entity` (Enterprise). Aturannya ditegakkan server; aplikasi hanya menampilkan pilihan filter.
+
+| User | `user.scope.level` | Melihat | Filter yang ditampilkan |
+|---|---|---|---|
+| Administrator Kantor Pusat (holding) | `all` | semua PT & semua cabang | Semua PT · satu PT (`entity_id`) · satu cabang (`branch_id`) |
+| Administrator di kantor induk PT B | `entity` | PT B + seluruh cabang di bawahnya; **tidak** melihat holding, PT lain & cabangnya | Semua cabang PT B · satu cabang PT B (`branch_id`) |
+| User lain / Administrator cabang | `branch` | cabangnya sendiri | tidak ada filter |
+
+`GET /me` → `user.scope`:
+
+```json
+"scope": {
+  "level": "entity",
+  "entity_id": 4,
+  "entity_name": "PT Boga Rasa",
+  "branch_ids": [4, 5, 6]
+}
+```
+
+`branch_ids` = `null` untuk `all`. `entity_id`/`entity_name` = PT tempat user berada (holding = nama perusahaan).
+
+`GET /branches` (aditif):
+- `branches[]` **tetap berisi semua cabang perusahaan** (dipakai juga untuk tujuan mutasi). Tiap cabang membawa
+  `in_scope` (boleh dipakai sebagai filter), `entity_id`, `tree_depth`, `entity_name`.
+- `scope_branch_ids` (null = semua) dan `entities[]`: `{id, name, branch_name, is_head_office, branch_ids[]}`. Kosong bila
+  perusahaan tidak memakai Multi-PT atau user level `branch`. Holding: entitas Kantor Pusat = cabang holding saja.
+
+Parameter filter (opsional, selalu dibatasi cakupan user; nilai di luar cakupan **diabaikan**, bukan error):
+- `entity_id` = semua cabang satu PT, `branch_id` = satu cabang (`branch_id` diutamakan bila keduanya dikirim).
+- Berlaku di: `GET /assets` (+ `summary`/`categories`), `GET /dashboard`, `GET /reports` & `/reports/download`,
+  `GET /maintenance/team/requests` (+ `summary`), `GET /branch-transfers` (asal **atau** tujuan), `GET /asset-audits`,
+  `GET /locations`, `GET /lookups/users`.
+- `GET /reports` juga mengembalikan `entities[]`, `entity_id` (PT terpilih) dan `branches[].entity_id` / `entity_name`.
+
 **Alur mutasi:** cabang asal **kirim** (`status = sent`, aset masih milik cabang asal) → penerima di cabang tujuan mendapat
 notifikasi (`type = branch_transfer`, `data.branch_transfer_id`) → buka detail → tombol **Terima** bila `can_receive = true`
 → aset pindah cabang & tercatat di riwayat lokasi. Pengirim bisa **Batalkan** selama belum diterima (`can_cancel`).
@@ -926,12 +974,16 @@ Urutan yang disarankan (semua endpoint sudah tersedia di server):
 7. Setelah versi baru tersebar: naikkan versi minimal di Backoffice › Aplikasi mobile, lalu set
    `MOBILE_CHECKLIST_REQUIRED=true` di server.
 
+8. **Multi-PT** (lihat [Multi-PT](#multi-pt-holding--anak-pt--cabang)): baca `user.scope`; level `all`/`entity` → tampilkan
+   filter PT → cabang dari `GET /branches` (`entities[]`, `branches[]` dengan `in_scope`), kirim `entity_id`/`branch_id`.
+   Jangan menebak dari `branch_restricted` (admin PT juga `true`).
+9. **Profil**: tampilkan `user.position` (jabatan, level, departemen, atasan) bila tidak null.
+10. **Beranda**: grafik hanya bila `company_stats = true`.
+
 ### Fitur web yang belum punya API (menyusul)
 
 Sudah ada di dashboard web, endpoint mobile belum dibuat:
 
-- **Multi-PT**: data API sudah otomatis mengikuti cakupan admin PT. `presentBranch` kini membawa `is_entity`,
-  `parent_id`, `entity_name`. Pilihan cabang dua langkah (PT → cabang) bisa dibuat dari data itu.
 - **QR Keluhan** (`public_complaint`): halaman publik `/lapor/{token}` sudah bisa dibuka dari HP tanpa aplikasi.
   Daftar & tindak lanjut laporan untuk petugas belum ada di API.
 - **BAST** (`handover_document`): notifikasi `type = handover`. Konfirmasi "Saya terima" dan cetak belum ada di API

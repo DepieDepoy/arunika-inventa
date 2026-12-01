@@ -68,7 +68,18 @@ class Branch extends Model
      */
     public function entity(): Branch
     {
+        // Relasi yang dimuat dengan kolom terbatas (mis. branch:id,branch_name): muat lengkap dulu.
         $node = $this;
+        if ($this->id && array_diff(['company_id', 'parent_id', 'is_entity', 'is_head_office'], array_keys($this->getAttributes()))) {
+            $node = static::query()->withTrashed()->find($this->id) ?? $this;
+        }
+
+        if (!$node->company_id) {
+            return $node;
+        }
+
+        $companyId = (int) $node->company_id;
+
         $seen = [];
 
         while ($node && !$node->is_entity && !$node->is_head_office && $node->parent_id && !isset($seen[$node->id])) {
@@ -81,7 +92,7 @@ class Branch extends Model
         }
 
         // Cabang biasa tanpa PT induk = milik holding (Kantor Pusat).
-        return \App\Support\BranchAccess::headOffice((int) $this->company_id);
+        return \App\Support\BranchAccess::headOffice($companyId);
     }
 
     /** Nama PT untuk dokumen: nama resmi bila diisi; holding = nama perusahaan. */

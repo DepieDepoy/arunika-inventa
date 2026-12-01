@@ -64,6 +64,19 @@ class MaintenanceRequestController extends Controller
      * maintenance.edit dan bukan Administrator. Administrator tetap bisa
      * melihat seluruh request (maintenance.view) untuk memantau.
      */
+    /**
+     * Filter ?branch_id= / ?entity_id= (lewat cabang aset) untuk user yang melihat
+     * lebih dari satu cabang. Cakupan user sendiri sudah otomatis (ScopedByAssetBranch).
+     */
+    protected function branchFilterQuery(Request $request): \Closure
+    {
+        $user = $request->user();
+        $ids = \App\Support\BranchAccess::requestFilter($request, $user);
+
+        return fn ($q) => $q->when($ids !== null, fn ($w) => $w->whereIn('asset_id', Asset::query()
+            ->select('id')->where('company_id', $user->company_id)->whereIn('branch_id', $ids)));
+    }
+
     protected function canTakeRequests($user): bool
     {
         return $user
@@ -743,6 +756,10 @@ class MaintenanceRequestController extends Controller
             });
         }
 
+        // ?branch_id= / ?entity_id= : holding & admin PT (lewat cabang aset).
+        $byBranch = $this->branchFilterQuery($request);
+        $query->tap($byBranch);
+
         $requests = $query->paginate(
             $request->integer(
                 'per_page',
@@ -762,6 +779,7 @@ class MaintenanceRequestController extends Controller
 
         $counts = MaintenanceRequest::query()
             ->where('company_id', $user->company_id)
+            ->tap($byBranch)
             ->whereIn('status', ['pending', 'in_progress'])
             ->selectRaw("SUM(status = 'pending') AS available")
             ->selectRaw("SUM(status = 'in_progress') AS in_progress")

@@ -45,12 +45,24 @@ class BranchController extends ApiController
         $assetCounts = \App\Http\Controllers\Dashboard\BranchController::assetCountsByBranch($companyId);
         $rows->each(fn ($b) => $b->setAttribute('assets_count', (int) ($assetCounts[$b->id] ?? 0)));
 
+        // Daftar tetap semua cabang (dipakai juga untuk tujuan mutasi); in_scope menandai
+        // cabang yang boleh dipakai sebagai filter data oleh user ini.
+        $scope = BranchAccess::restrictedBranchIds($user);
+        $tree = BranchAccess::asTree(Branch::query()->where('company_id', $companyId)->get())->keyBy('id');
+
         return $this->ok([
-            'branches' => $rows->map(fn (Branch $b) => $this->present($b, $restricted))->values(),
+            'branches' => $rows->map(fn (Branch $b) => $this->present($b, $restricted) + [
+                'in_scope' => $scope === null || in_array((int) $b->id, $scope, true),
+                'entity_id' => $tree[$b->id]?->entity_id,
+                'tree_depth' => (int) ($tree[$b->id]?->tree_depth ?? 0),
+            ])->values(),
             'quota' => $this->branches->quota(),
             // null = user kantor pusat (melihat semua cabang).
             'my_branch_id' => BranchAccess::fixedBranchId($user),
             'multi_branch' => $rows->count() > 1,
+            // Multi-PT: cabang dalam cakupan user (null = semua) & daftar PT untuk filter.
+            'scope_branch_ids' => $scope,
+            'entities' => BranchAccess::entities($user),
         ]);
     }
 

@@ -42,7 +42,11 @@ class AssetAuditController extends ApiController
     {
         $status = in_array($request->query('status'), array_keys(AssetAudit::STATUS_LABELS), true) ? $request->query('status') : null;
 
+        $filter = BranchAccess::requestFilter($request);
+
         $page = $this->audits->visibleQuery($request->user())
+            // ?branch_id= / ?entity_id= : holding & admin PT.
+            ->when($filter !== null, fn ($q) => $q->whereIn('branch_id', $filter))
             ->with(['branch', 'starter'])
             ->when($status, fn ($q) => $q->where('status', $status))
             ->orderByRaw("status = 'in_progress' DESC")

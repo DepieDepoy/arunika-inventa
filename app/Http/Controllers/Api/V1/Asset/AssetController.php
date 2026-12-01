@@ -73,11 +73,11 @@ class AssetController extends Controller
             ])
             ->orderByDesc('id');
 
-        // ?branch_id= : filter per cabang, hanya untuk user yang melihat semua
-        // cabang (Administrator Kantor Pusat). User cabang sudah otomatis
-        // dibatasi oleh BranchScope, jadi parameter ini diabaikan.
-        if ($request->filled('branch_id') && \App\Support\BranchAccess::seesAll($user)) {
-            $query->where('branch_id', (int) $request->query('branch_id'));
+        // ?branch_id= / ?entity_id= : filter satu cabang / semua cabang satu PT,
+        // selalu di dalam cakupan user (holding: semua, admin PT: PT-nya).
+        // User cabang sudah otomatis dibatasi oleh BranchScope.
+        if (($filter = $this->branchFilter($request, $user)) !== null) {
+            $query->whereIn('branch_id', $filter);
         }
 
         // ?status=0|1|2 memfilter status; tanpa itu aset dihapuskan (2) disembunyikan.
@@ -98,7 +98,7 @@ class AssetController extends Controller
         }
 
         // Tanpa filter: total dari cache (tidak COUNT jutaan baris tiap halaman).
-        $plain = !collect(['search', 'status', 'include_disposed', 'branch_id', 'category_id'])->contains(fn ($k) => $request->filled($k));
+        $plain = !collect(['search', 'status', 'include_disposed', 'branch_id', 'entity_id', 'category_id'])->contains(fn ($k) => $request->filled($k));
         $total = $plain
             ? (int) \App\Services\Asset\AssetStats::remember((int) $user->company_id, 'list-total', fn () => Asset::query()->where('company_id', $user->company_id)->inService()->count())
             : null;
@@ -145,6 +145,15 @@ class AssetController extends Controller
      *
      * @return array{0: array, 1: array}
      */
+    /**
+     * Filter cabang dari ?branch_id= / ?entity_id= (NULL = tanpa filter tambahan).
+     * Hanya untuk user yang melihat lebih dari satu cabang (holding / admin PT).
+     */
+    private function branchFilter(Request $request, $user): ?array
+    {
+        return \App\Support\BranchAccess::requestFilter($request, $user);
+    }
+
     private function listAggregates(Request $request, $user): array
     {
         $companyId = (int) $user->company_id;
@@ -152,8 +161,8 @@ class AssetController extends Controller
         $base = function () use ($request, $user, $companyId) {
             $q = Asset::query()->where('assets.company_id', $companyId);
 
-            if ($request->filled('branch_id') && \App\Support\BranchAccess::seesAll($user)) {
-                $q->where('assets.branch_id', (int) $request->query('branch_id'));
+            if (($filter = $this->branchFilter($request, $user)) !== null) {
+                $q->whereIn('assets.branch_id', $filter);
             }
 
             if ($request->filled('search')) {
@@ -217,7 +226,7 @@ class AssetController extends Controller
 
         return \App\Services\Asset\AssetStats::remember(
             $companyId,
-            'api-list-aggregates:b' . (int) $request->query('branch_id'),
+            'api-list-aggregates:b' . (int) $request->query('branch_id') . ':e' . (int) $request->query('entity_id'),
             $compute
         );
     }

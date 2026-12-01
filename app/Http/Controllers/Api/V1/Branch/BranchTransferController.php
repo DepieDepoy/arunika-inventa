@@ -36,6 +36,11 @@ class BranchTransferController extends ApiController
         $term = trim((string) $request->query('q'));
         $base = $this->transfers->visibleQuery($user);
 
+        // ?branch_id= / ?entity_id= : holding & admin PT (asal atau tujuan di cabang terpilih).
+        if (($filter = BranchAccess::requestFilter($request, $user)) !== null) {
+            $base->where(fn ($w) => $w->whereIn('from_branch_id', $filter)->orWhereIn('to_branch_id', $filter));
+        }
+
         $counts = (clone $base)->selectRaw('status, COUNT(*) AS c')->groupBy('status')->pluck('c', 'status');
         $restricted = BranchAccess::restrictedBranchId($user);
 
