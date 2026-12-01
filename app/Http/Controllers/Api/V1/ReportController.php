@@ -29,12 +29,12 @@ class ReportController extends ApiController
     {
         $period = $this->period($request);
         $user = $request->user();
-        $report = $this->reports->forBranch($this->branchId($request))->build((int) $user->company_id, $period);
+        $report = $this->reports->forBranch($this->branchId($request))->withinBranches(...$this->reportScope())->build((int) $user->company_id, $period);
 
         return $this->ok([
             'presets' => collect(ReportPeriod::PRESETS)->map(fn ($label, $key) => ['key' => $key, 'label' => $label])->values(),
             // Pilihan cabang (kosong bila user terikat cabang / perusahaan 1 kantor).
-            'branches' => !BranchAccess::isRestricted($user) && BranchAccess::hasMultiple((int) $user->company_id)
+            'branches' => BranchAccess::options((int) $user->company_id, $user, false)->count() > 1
                 ? BranchAccess::options((int) $user->company_id, $user, false)->map(fn ($b) => ['id' => $b->id, 'name' => $b->branch_name, 'is_head_office' => $b->is_head_office])->values()
                 : [],
             'branch_id' => $report['meta']['branch_id'],
@@ -51,7 +51,7 @@ class ReportController extends ApiController
 
         $user = $request->user();
         $period = $this->period($request);
-        $report = $this->reports->forBranch($this->branchId($request))->build((int) $user->company_id, $period);
+        $report = $this->reports->forBranch($this->branchId($request))->withinBranches(...$this->reportScope())->build((int) $user->company_id, $period);
         $name = 'Vasetra-' . Str::slug($report['meta']['title']) . '-' . $period->slug() . '.' . $format;
 
         if ($format === 'xlsx') {
@@ -72,12 +72,26 @@ class ReportController extends ApiController
     {
         $user = $request->user();
 
-        return BranchAccess::restrictedBranchId($user)
+        return BranchAccess::fixedBranchId($user)
             ?? BranchAccess::find((int) $user->company_id, $request->query('branch_id'), $user)?->id;
     }
 
     protected function period(Request $request): ReportPeriod
     {
         return ReportPeriod::make($request->query('range'), $request->query('from'), $request->query('to'));
+    }
+
+    /**
+     * Multi-PT: "semua cabang" bagi Administrator kantor induk PT = cabang PT-nya saja.
+     *
+     * @return array{0: array<int>|null, 1: string|null}
+     */
+    protected function reportScope(): array
+    {
+        $user = \Illuminate\Support\Facades\Auth::user();
+        $ids = BranchAccess::restrictedBranchIds($user);
+        $own = BranchAccess::restrictedBranchId($user);
+
+        return [$ids, $ids !== null && $own ? \App\Models\Branch::query()->find($own)?->entityName() : null];
     }
 }

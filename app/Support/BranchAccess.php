@@ -20,6 +20,10 @@ use Illuminate\Support\Facades\DB;
  *   otomatis dilayani teknisi Kantor Pusat, atau sesuai pengaturan
  *   "Maintenance ditangani oleh" (branches.service_branch_id).
  *
+ * - Multi-PT (fitur paket `multi_entity`): Administrator di cabang yang ditandai
+ *   "kantor induk PT" (branches.is_entity) melihat cabang itu + semua cabang di bawahnya
+ *   (branches.parent_id). Lihat restrictedBranchIds().
+ *
  * Pembatasan aset diterapkan otomatis lewat global scope (App\Models\Scopes\BranchScope).
  */
 final class BranchAccess
@@ -29,6 +33,7 @@ final class BranchAccess
     private static array $serviceMap = [];
     private static array $seesAll = [];
     private static array $accessible = [];
+    private static array $scope = [];
 
     /**
      * Boleh melihat semua cabang?
@@ -64,6 +69,190 @@ final class BranchAccess
     }
 
     /**
+     * Semua cabang yang boleh dilihat & dikelola user (data user, lokasi, audit,
+     * mutasi, laporan). NULL = semua cabang (Administrator Kantor Pusat).
+     *  - user biasa / Administrator cabang : [cabangnya]
+     *  - Administrator kantor induk PT      : [kantor induk + seluruh cabang di bawahnya]
+     *
+     * @return array<int>|null
+     */
+    public static function restrictedBranchIds(?User $user = null): ?array
+    {
+        $user ??= Auth::user();
+        $own = self::restrictedBranchId($user);
+
+        if ($own === null) {
+            return null;
+        }
+
+        $key = $user->id . ':' . $user->role_id . ':' . $own;
+
+        return self::$scope[$key] ??= self::entityBranchIds($user, $own) ?? [$own];
+    }
+
+    /**
+     * Cabang tetap user (form tidak menampilkan pilihan cabang), atau NULL bila user
+     * boleh memilih (kantor pusat / Administrator kantor induk PT).
+     */
+    public static function fixedBranchId(?User $user = null): ?int
+    {
+        $ids = self::restrictedBranchIds($user);
+
+        return $ids !== null && count($ids) === 1 ? $ids[0] : null;
+    }
+
+    /** Administrator kantor induk PT (melihat beberapa cabang, bukan semua). */
+    public static function isEntityAdmin(?User $user = null): bool
+    {
+        $ids = self::restrictedBranchIds($user);
+
+        return $ids !== null && count($ids) > 1;
+    }
+
+    /**
+     * Audit trail: Administrator cabang / PT hanya melihat aktivitas user di cakupannya
+     * (aktivitas sistem tanpa user hanya untuk Kantor Pusat).
+     */
+    public static function scopeAuditLogs(Builder $query, ?User $user = null): Builder
+    {
+        $ids = self::restrictedBranchIds($user);
+
+        return $ids === null ? $query : $query->whereIn('user_id', fn ($q) => $q->select('id')->from('users')->whereIn('branch_id', $ids));
+    }
+
+    /** Terapkan cakupan cabang user ke query (kolom branch_id). */
+    public static function scopeBranches(Builder|\Illuminate\Database\Query\Builder $query, ?User $user = null, string $column = 'branch_id'): mixed
+    {
+        $ids = self::restrictedBranchIds($user);
+
+        return $ids === null ? $query : $query->whereIn($column, $ids);
+    }
+
+    /**
+     * Cabang milik PT: cabang induk + seluruh turunannya (parent_id), dalam perusahaan yang sama.
+     *
+     * @return array<int>
+     */
+    public static function descendantIds(int $companyId, int $rootId): array
+    {
+        $children = Branch::query()->where('company_id', $companyId)->whereNotNull('parent_id')
+            ->pluck('parent_id', 'id')->map(fn ($p) => (int) $p)->all();
+
+        $ids = [$rootId];
+        for ($i = 0; $i < count($ids) && $i < 5000; $i++) {
+            foreach ($children as $id => $parent) {
+                if ($parent === $ids[$i] && !in_array((int) $id, $ids, true)) {
+                    $ids[] = (int) $id;
+                }
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Urutkan cabang sebagai pohon untuk tampilan Multi-PT:
+     *   Kantor Pusat (holding) → cabang holding → PT B → cabang PT B → PT C → ...
+     * Setiap item diberi atribut:
+     *   tree_depth  : 0 = holding / PT teratas, 1+ = di bawahnya
+     *   entity_id   : id kantor induk PT (holding = id Kantor Pusat)
+     *   entity_name : nama PT (nama resmi bila diisi)
+     *
+     * @param Collection<int, Branch> $branches
+     * @return Collection<int, Branch>
+     */
+    public static function asTree(Collection $branches): Collection
+    {
+        if ($branches->isEmpty()) {
+            return $branches;
+        }
+
+        $companyId = (int) $branches->first()->company_id;
+        $all = Branch::query()->where('company_id', $companyId)->get(['id', 'company_id', 'parent_id', 'is_entity', 'is_head_office', 'branch_name', 'legal_name'])->keyBy('id');
+        $hq = self::headOffice($companyId);
+
+        $entityOf = function (int $id) use ($all, $hq): Branch {
+            $node = $all[$id] ?? null;
+            for ($i = 0; $node && $i < 50; $i++) {
+                if ($node->is_entity || $node->is_head_office) {
+                    return $node;
+                }
+                $node = $node->parent_id ? ($all[$node->parent_id] ?? null) : null;
+            }
+
+            return $all[$hq->id] ?? $hq;
+        };
+
+        $present = $branches->keyBy('id');
+        $children = $branches->groupBy(fn ($b) => $b->parent_id && $present->has($b->parent_id) ? (int) $b->parent_id : 0);
+        $sort = fn (Collection $items) => $items->sortBy([
+            fn ($a, $b) => $b->is_head_office <=> $a->is_head_office,
+            fn ($a, $b) => $a->is_entity <=> $b->is_entity, // cabang dulu, lalu PT
+            fn ($a, $b) => strnatcasecmp($a->branch_name, $b->branch_name),
+        ]);
+
+        $out = collect();
+        $walk = function (Collection $items, int $depth) use (&$walk, &$out, $children, $sort, $entityOf, $hq, $present) {
+            foreach ($sort($items) as $branch) {
+                $entity = $entityOf((int) $branch->id);
+                $branch->setAttribute('tree_depth', $depth);
+                $branch->setAttribute('entity_id', (int) $entity->id);
+                $branch->setAttribute('entity_name', Branch::nameOfEntity($entity));
+                $out->push($branch);
+
+                // Cabang holding tanpa induk tampil di bawah Kantor Pusat.
+                $kids = $children->get((int) $branch->id, collect());
+                if ($branch->is_head_office) {
+                    $kids = $kids->merge($children->get(0, collect())->reject(fn ($b) => $b->is_head_office || $b->is_entity));
+                }
+                $walk($kids, $depth + 1);
+            }
+        };
+
+        $roots = $children->get(0, collect());
+        $walk($present->has($hq->id) ? $roots->filter(fn ($b) => $b->is_head_office || $b->is_entity) : $roots, 0);
+
+        // Pengaman: cabang yang belum tercetak (data tidak lazim) tetap tampil di akhir.
+        $branches->reject(fn ($b) => $out->contains('id', $b->id))->each(function ($b) use (&$out, $entityOf) {
+            $entity = $entityOf((int) $b->id);
+            $b->setAttribute('tree_depth', 0);
+            $b->setAttribute('entity_id', (int) $entity->id);
+            $b->setAttribute('entity_name', Branch::nameOfEntity($entity));
+            $out->push($b);
+        });
+
+        return $out->values();
+    }
+
+    /** asTree() bila perusahaan memakai Multi-PT; selain itu daftar apa adanya. */
+    public static function treeIfMulti(Collection $branches): Collection
+    {
+        $first = $branches->first();
+
+        if (!$first || !PlanFeatures::has((int) $first->company_id, PlanFeatures::MULTI_ENTITY)) {
+            return $branches;
+        }
+
+        return $branches->first()->getAttribute('entity_id') !== null ? $branches : self::asTree($branches);
+    }
+
+    /** Cakupan Administrator kantor induk PT, NULL bila user bukan admin PT. */
+    protected static function entityBranchIds(User $user, int $own): ?array
+    {
+        if (!$user->isAdministrator()) {
+            return null;
+        }
+
+        $isEntity = (bool) Branch::query()->where('company_id', $user->company_id)->whereKey($own)->value('is_entity');
+
+        if (!$isEntity || !PlanFeatures::has((int) $user->company_id, PlanFeatures::MULTI_ENTITY)) {
+            return null;
+        }
+
+        return self::descendantIds((int) $user->company_id, $own);
+    }
+
+    /**
      * Semua cabang yang asetnya boleh dilihat (cabang sendiri + cabang yang
      * dilayani bila user teknisi). NULL = semua.
      *
@@ -84,7 +273,7 @@ final class BranchAccess
             return self::$accessible[$key];
         }
 
-        $ids = [$own];
+        $ids = self::restrictedBranchIds($user);
 
         // Teknisi (bukan Administrator) juga melihat aset cabang yang dilayaninya.
         if (!$user->isAdministrator() && $user->hasPermission('maintenance.edit')) {
@@ -103,9 +292,9 @@ final class BranchAccess
      */
     public static function canAccessBranch(?int $branchId, ?User $user = null): bool
     {
-        $restricted = self::restrictedBranchId($user);
+        $ids = self::restrictedBranchIds($user);
 
-        return $restricted === null || (int) $branchId === $restricted;
+        return $ids === null || in_array((int) $branchId, $ids, true);
     }
 
     /**
@@ -113,9 +302,9 @@ final class BranchAccess
      */
     public static function scopeUsers(Builder $query, ?User $viewer = null, string $column = 'users.branch_id'): Builder
     {
-        $restricted = self::restrictedBranchId($viewer);
+        $ids = self::restrictedBranchIds($viewer);
 
-        return $restricted === null ? $query : $query->where($column, $restricted);
+        return $ids === null ? $query : $query->whereIn($column, $ids);
     }
 
     /**
@@ -174,12 +363,12 @@ final class BranchAccess
     {
         self::headOffice($companyId);
 
-        $restricted = self::restrictedBranchId($user);
+        $ids = self::restrictedBranchIds($user);
 
         return Branch::query()
             ->where('company_id', $companyId)
             ->when($activeOnly, fn ($q) => $q->where('status', 1))
-            ->when($restricted !== null, fn ($q) => $q->whereKey($restricted))
+            ->when($ids !== null, fn ($q) => $q->whereKey($ids))
             ->orderByDesc('is_head_office')
             ->orderBy('branch_name')
             ->get();
@@ -314,5 +503,6 @@ final class BranchAccess
         self::$serviceMap = [];
         self::$seesAll = [];
         self::$accessible = [];
+        self::$scope = [];
     }
 }

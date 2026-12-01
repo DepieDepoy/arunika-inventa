@@ -108,6 +108,26 @@
                             </div>
                         </div>
 
+                        @if(\App\Support\PlanFeatures::has((int) $company->id, \App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION))
+                            <div class="mt-3 p-3 rounded-3" style="background:var(--bs-tertiary-bg, #f4f7fb)">
+                                <div class="fw-bold mb-1"><i class="bi bi-person-check me-1"></i>{{ __('Konfirmasi hasil perbaikan') }}</div>
+                                <div class="form-check form-switch">
+                                    <input class="form-check-input" type="checkbox" role="switch" name="maintenance_requires_confirmation" value="1" id="cpMaintConfirm" @checked(old('maintenance_requires_confirmation', $company->maintenance_requires_confirmation))>
+                                    <label class="form-check-label" for="cpMaintConfirm">{{ __('Hasil perbaikan wajib dikonfirmasi pelapor') }}</label>
+                                </div>
+                                <div class="cp-help mt-1">{{ __('Pengganti tanda tangan serah terima. Setelah teknisi menyelesaikan pekerjaan, pelapor diminta mengecek lalu memilih "Sesuai" atau "Belum beres". Bila belum beres, request lanjutan dibuat otomatis dan teknisi diberi tahu. Siapa & kapan konfirmasi tercatat.') }}</div>
+                                <div class="row g-2 align-items-center mt-1">
+                                    <div class="col-sm-7"><label class="form-label small mb-0" for="cpMaintDays">{{ __('Tanpa jawaban, dianggap sesuai setelah') }}</label></div>
+                                    <div class="col-sm-5">
+                                        <div class="input-group input-group-sm">
+                                            <input type="number" min="1" max="30" step="1" class="form-control" id="cpMaintDays" name="maintenance_confirm_days" value="{{ old('maintenance_confirm_days', $company->maintenance_confirm_days ?: 3) }}">
+                                            <span class="input-group-text">{{ __('hari') }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+
                         <div class="d-flex justify-content-end mt-4">
                             <button class="btn btn-primary"><i class="bi bi-check2 me-1"></i> {{ __('Simpan profil') }}</button>
                         </div>

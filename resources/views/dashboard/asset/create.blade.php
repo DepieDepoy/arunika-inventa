@@ -659,6 +659,18 @@
                         </div>
 
 
+                        @if(\App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::ASSET_GROUP))
+                            <!-- Jumlah unit (aset kelompok) -->
+                            <div class="col-md-4 mb-3">
+                                <label class="form-label">{{ __('Jumlah unit') }}</label>
+                                <div class="input-group">
+                                    <input type="number" name="quantity" class="form-control" min="1" max="100000" step="1" value="{{ old('quantity', 1) }}">
+                                    <input type="text" name="unit" class="form-control" maxlength="20" placeholder="{{ __('pcs / unit / set') }}" value="{{ old('unit', '') }}" style="max-width:45%">
+                                </div>
+                                <small class="text-muted">{{ __('Untuk barang sejenis dalam satu kode (mis. 8 lampu). Harga perolehan = total semua unit.') }}</small>
+                            </div>
+                        @endif
+
                         <!-- Purchase Price -->
 
                         <div class="col-md-4 mb-3">
@@ -1183,10 +1195,8 @@
                             <!-- Branch -->
                             <div class="col-md-4 mb-3">
                                 <label class="form-label">{{ __('Cabang') }}</label>
-                                <select name="branch_id" id="assetBranch" class="form-select">
-                                    @foreach($branches as $branch)
-                                        <option value="{{ $branch->id }}" @selected($branch->id == $defaultBranchId)>{{ $branch->label() }}</option>
-                                    @endforeach
+                                <select name="branch_id" id="assetBranch" class="form-select" data-branch-tree>
+                                    @include('dashboard.partials.branch-options', ['branches' => $branches, 'selected' => $defaultBranchId])
                                 </select>
                                 <small class="text-muted">{{ __('Setelah tersimpan, pindah cabang lewat menu Mutasi Aset.') }}</small>
                             </div>

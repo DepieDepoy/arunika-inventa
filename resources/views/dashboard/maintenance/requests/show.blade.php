@@ -72,6 +72,38 @@
                 ====================================================== --}}
                 <div class="card-body">
 
+                    {{-- Konfirmasi pelapor (fitur Enterprise) & tautan request lanjutan --}}
+                    @if($maintenanceRequest->confirmation_status)
+                        @php
+                            $cfClass = ['pending' => 'warning', 'confirmed' => 'success', 'auto_confirmed' => 'secondary', 'rejected' => 'danger'][$maintenanceRequest->confirmation_status] ?? 'secondary';
+                        @endphp
+                        <div class="alert alert-{{ $cfClass }} d-flex flex-wrap gap-2 align-items-start">
+                            <i class="bi bi-person-check fs-5"></i>
+                            <div>
+                                <div class="fw-bold">{{ __(\App\Models\MaintenanceRequest::CONFIRMATION_LABELS[$maintenanceRequest->confirmation_status] ?? $maintenanceRequest->confirmation_status) }}</div>
+                                @if($maintenanceRequest->confirmation_status === 'pending')
+                                    <div class="small">{{ __('Menunggu :p1 mengecek hasil. Dianggap sesuai otomatis :p2.', ['p1' => $maintenanceRequest->requester?->name ?? '—', 'p2' => $maintenanceRequest->confirmation_due_at?->translatedFormat('d M Y H:i')]) }}</div>
+                                @elseif($maintenanceRequest->confirmation_status === 'auto_confirmed')
+                                    <div class="small">{{ __('Pelapor tidak menjawab sampai batas waktu; dianggap sesuai pada :p1.', ['p1' => $maintenanceRequest->confirmed_at?->translatedFormat('d M Y H:i')]) }}</div>
+                                @else
+                                    <div class="small">{{ __('Oleh :p1 pada :p2', ['p1' => $maintenanceRequest->confirmer?->name ?? '—', 'p2' => $maintenanceRequest->confirmed_at?->translatedFormat('d M Y H:i')]) }}</div>
+                                @endif
+                                @if($maintenanceRequest->confirmation_note)
+                                    <div class="small mt-1">“{{ $maintenanceRequest->confirmation_note }}”</div>
+                                @endif
+                                @foreach($maintenanceRequest->followUps as $followUp)
+                                    <div class="small mt-1"><a href="{{ route('maintenance.requests.show', $followUp->id) }}">{{ __('Request lanjutan #:p1', ['p1' => $followUp->id]) }}</a></div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                    @if($maintenanceRequest->follow_up_of_id)
+                        <div class="alert alert-info small">
+                            <i class="bi bi-arrow-return-right me-1"></i>
+                            {!! __('Lanjutan dari :p1 karena pelapor menyatakan belum beres.', ['p1' => '<a href="' . e(route('maintenance.requests.show', $maintenanceRequest->follow_up_of_id)) . '">#' . (int) $maintenanceRequest->follow_up_of_id . '</a>']) !!}
+                        </div>
+                    @endif
+
 
                     {{-- =================================================
                          INFORMASI REQUEST

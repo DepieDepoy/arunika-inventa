@@ -29,12 +29,50 @@ class MaintenanceRequest extends Model
         'status',
         'handled_at',
         'completed_at',
+        'confirmation_status',
+        'confirmation_due_at',
+        'confirmed_at',
+        'confirmed_by',
+        'confirmation_note',
+        'follow_up_of_id',
     ];
 
     protected $casts = [
         'handled_at'   => 'datetime',
         'completed_at' => 'datetime',
+        'confirmation_due_at' => 'datetime',
+        'confirmed_at' => 'datetime',
     ];
+
+    /** Label status konfirmasi pelapor (diterjemahkan lewat __()). */
+    public const CONFIRMATION_LABELS = [
+        'pending' => 'Menunggu konfirmasi pelapor',
+        'confirmed' => 'Dikonfirmasi pelapor',
+        'auto_confirmed' => 'Dikonfirmasi otomatis',
+        'rejected' => 'Dikomplain pelapor',
+    ];
+
+    public function confirmer()
+    {
+        return $this->belongsTo(User::class, 'confirmed_by');
+    }
+
+    /** Request asal (bila request ini lanjutan dari komplain pelapor). */
+    public function followUpOf()
+    {
+        return $this->belongsTo(self::class, 'follow_up_of_id');
+    }
+
+    /** Request lanjutan yang dibuat dari komplain atas request ini. */
+    public function followUps()
+    {
+        return $this->hasMany(self::class, 'follow_up_of_id');
+    }
+
+    public function awaitingConfirmation(): bool
+    {
+        return $this->status === 'completed' && $this->confirmation_status === 'pending';
+    }
 
 
     /*

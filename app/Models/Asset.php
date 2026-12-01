@@ -22,6 +22,12 @@ class Asset extends Model
      * Multi-cabang: user cabang hanya melihat aset cabangnya (BranchScope),
      * dan aset baru otomatis masuk cabang user / Kantor Pusat.
      */
+    /** "8 pcs" untuk aset kelompok; NULL untuk aset satuan. */
+    public function quantityLabel(): ?string
+    {
+        return (int) $this->quantity > 1 ? trim(number_format((int) $this->quantity, 0, ',', '.') . ' ' . ($this->unit ?: __('unit'))) : null;
+    }
+
     protected static function booted(): void
     {
         static::addGlobalScope(new \App\Models\Scopes\BranchScope());
@@ -103,6 +109,10 @@ class Asset extends Model
 
         'asset_code',
         'asset_name',
+        // Aset kelompok: jumlah unit & satuan (bawaan 1), aset asal bila hasil pecahan.
+        'quantity',
+        'unit',
+        'split_from_id',
         'brand',
         'model',
         'serial_number',

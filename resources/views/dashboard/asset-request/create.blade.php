@@ -47,8 +47,8 @@
                     @if($branches->count() > 1)
                         <div class="col-md-6">
                             <label class="form-label small fw-bold">{{ __('Cabang') }}</label>
-                            <select name="branch_id" class="form-select">
-                                @foreach($branches as $b)<option value="{{ $b->id }}" @selected((int) old('branch_id', $defaultBranch) === (int) $b->id)>{{ $b->branch_name }}</option>@endforeach
+                            <select name="branch_id" class="form-select" data-branch-tree>
+                                @include('dashboard.partials.branch-options', ['branches' => $branches, 'selected' => old('branch_id', $defaultBranch)])
                             </select>
                         </div>
                     @endif

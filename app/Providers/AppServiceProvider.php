@@ -107,6 +107,12 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(120)->by('event-global'),
         ]);
 
+        // QR Keluhan publik: banyak orang di satu lokasi bisa melapor; batasi per IP & per titik.
+        RateLimiter::for('complaint-report', fn (Request $request) => [
+            Limit::perMinute(5)->by('complaint-ip:' . $request->ip()),
+            Limit::perMinute(30)->by('complaint-point:' . $request->route('token')),
+        ]);
+
         RateLimiter::for('web-login', fn (Request $request) => [
             Limit::perMinute(20)->by('login-ip:' . $request->ip()),
         ]);

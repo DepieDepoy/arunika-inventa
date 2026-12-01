@@ -33,6 +33,7 @@ class AssetDisposal extends Model
         'company_id',
         'asset_id',
         'disposal_type',
+        'quantity',
         'disposal_date',
         'purchase_price',
         'book_value',

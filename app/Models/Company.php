@@ -45,6 +45,8 @@ class Company extends Model
         'approval_flows' => 'array',
         'asset_requires_approval' => 'boolean',
         'asset_direct_max_price' => 'decimal:2',
+        'maintenance_requires_confirmation' => 'boolean',
+        'maintenance_confirm_days' => 'integer',
     ];
 
     /** Aset baru harus diajukan lewat Permintaan Aset (diatur admin di Profil Perusahaan). */

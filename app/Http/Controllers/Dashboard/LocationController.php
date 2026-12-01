@@ -28,8 +28,8 @@ class LocationController extends Controller
     {
         $user = Auth::user();
         $companyId = (int) $user->company_id;
-        $restricted = BranchAccess::restrictedBranchId($user);
-        $branchId = $restricted ?? ($request->filled('branch_id') ? (int) $request->branch_id : null);
+        $restricted = BranchAccess::fixedBranchId($user);
+        $branchId = $restricted ?? BranchAccess::find($companyId, $request->query('branch_id'), $user)?->id;
 
         $rows = Location::query()
             ->where('company_id', $companyId)
@@ -54,7 +54,10 @@ class LocationController extends Controller
 
         return view('dashboard.location.index', [
             'locations' => $rows,
-            'branches' => BranchAccess::options($companyId, $user),
+            // Multi-PT: cabang tersusun per PT (pilihan dua langkah PT → cabang).
+            'branches' => \App\Support\PlanFeatures::has($companyId, \App\Support\PlanFeatures::MULTI_ENTITY)
+                ? BranchAccess::asTree(BranchAccess::options($companyId, $user))
+                : BranchAccess::options($companyId, $user),
             'branchId' => $branchId,
             'restricted' => $restricted,
         ]);

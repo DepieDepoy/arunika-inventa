@@ -46,27 +46,61 @@ class AssetReport
         return $this->branchId;
     }
 
+    /** Multi-PT: cabang yang termasuk "semua cabang" (NULL = seluruh perusahaan). */
+    protected ?array $scopeIds = null;
+
+    /** Nama PT untuk judul laporan cakupan PT. */
+    protected ?string $scopeLabel = null;
+
+    /**
+     * Batasi "semua cabang" ke cakupan user (Administrator kantor induk PT).
+     *
+     * @param array<int>|null $branchIds
+     */
+    public function withinBranches(?array $branchIds, ?string $label = null): static
+    {
+        $clone = clone $this;
+        $clone->scopeIds = $branchIds !== null ? array_values(array_map('intval', $branchIds)) : null;
+        $clone->scopeLabel = $label;
+
+        return $clone;
+    }
+
+    /** @return array<int>|null cabang yang disaring (NULL = tanpa saringan) */
+    protected function branchFilter(): ?array
+    {
+        if ($this->branchId) {
+            return [$this->branchId];
+        }
+
+        return $this->scopeIds;
+    }
+
     protected function cacheKey(int $companyId, ReportPeriod $period): string
     {
-        return sprintf('report:%s:%d:b%d:%s', self::VERSION, $companyId, (int) $this->branchId, $period->slug());
+        $scope = !$this->branchId && $this->scopeIds !== null ? ':s' . md5(implode(',', $this->scopeIds)) : '';
+
+        return sprintf('report:%s:%d:b%d%s:%s', self::VERSION, $companyId, (int) $this->branchId, $scope, $period->slug());
     }
 
     /** Filter tabel assets (atau query yang join assets) ke cabang terpilih. */
     protected function onAssets(Builder $q, string $table = 'assets'): Builder
     {
-        return $this->branchId ? $q->where("{$table}.branch_id", $this->branchId) : $q;
+        $ids = $this->branchFilter();
+
+        return $ids !== null ? $q->whereIn("{$table}.branch_id", $ids) : $q;
     }
 
     /** Filter tabel turunan aset (punya asset_id) ke cabang terpilih. */
     protected function viaAsset(Builder $q, string $table): Builder
     {
-        if (!$this->branchId) {
+        $ids = $this->branchFilter();
+
+        if ($ids === null) {
             return $q;
         }
 
-        $branchId = $this->branchId;
-
-        return $q->whereIn("{$table}.asset_id", fn ($s) => $s->select('id')->from('assets')->where('branch_id', $branchId));
+        return $q->whereIn("{$table}.asset_id", fn ($s) => $s->select('id')->from('assets')->whereIn('branch_id', $ids));
     }
 
     public function build(int $companyId, ReportPeriod $period): array
@@ -98,9 +132,12 @@ class AssetReport
             'meta' => [
                 // Laporan cabang: nama cabang ikut tampil di judul web, PDF, Excel, PPT.
                 'company' => trim(Company::query()->whereKey($companyId)->value('company_name')
-                    . ($this->branchId ? ' · ' . DB::table('branches')->where('company_id', $companyId)->where('id', $this->branchId)->value('branch_name') : '')),
+                    . ($this->branchId ? ' · ' . DB::table('branches')->where('company_id', $companyId)->where('id', $this->branchId)->value('branch_name')
+                        : ($this->scopeLabel ? ' · ' . $this->scopeLabel : ''))),
                 'branch' => $this->branchId ? DB::table('branches')->where('company_id', $companyId)->where('id', $this->branchId)->value('branch_name') : null,
                 'branch_id' => $this->branchId,
+                // Multi-PT: cakupan cabang "semua cabang" admin PT (dipakai export detail).
+                'scope_branch_ids' => !$this->branchId ? $this->scopeIds : null,
                 'title' => $period->title(),
                 'period' => $period->label(),
                 'from' => $period->from->toDateString(),

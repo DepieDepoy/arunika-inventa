@@ -81,7 +81,7 @@ class PlanSeeder extends Seeder
                 'max_assets' => null,
                 'max_branches' => null,
                 'max_storage_bytes' => 20 * $GB,
-                'features' => ['org_structure', 'approval_chain', 'maintenance_checklist'],
+                'features' => ['org_structure', 'approval_chain', 'maintenance_checklist', 'maintenance_confirmation', 'multi_entity', 'public_complaint', 'handover_document', 'asset_group'],
 
                 'status' => 1,
             ],

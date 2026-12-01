@@ -20,4 +20,17 @@ return [
     ],
 
     'support_email' => env('MOBILE_SUPPORT_EMAIL', env('MAIL_FROM_ADDRESS')),
+
+    /*
+    | Checklist maintenance wajib dikirim saat Complete dari aplikasi.
+    | Biarkan false sampai semua user memakai aplikasi yang sudah mendukung
+    | checklist (aplikasi lama tidak mengirim field checklist).
+    */
+    'checklist_required' => (bool) env('MOBILE_CHECKLIST_REQUIRED', false),
+
+    /*
+    | Jumlah perangkat yang boleh login bersamaan dengan satu akun.
+    | 1 = perilaku lama (login di HP lain mengeluarkan HP pertama).
+    */
+    'max_devices' => max(1, (int) env('MOBILE_MAX_DEVICES', 5)),
 ];

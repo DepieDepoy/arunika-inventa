@@ -16,6 +16,27 @@ use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
+    /** Jumlah perangkat yang boleh login bersamaan (config mobile.max_devices, bawaan 5). */
+    public static function maxDevices(): int
+    {
+        return max(1, (int) config('mobile.max_devices', 5));
+    }
+
+    /**
+     * Nama token = nama perangkat (+ sidik ID instalasi bila dikirim), dipakai
+     * untuk mencabut token lama dari perangkat yang sama saat login ulang.
+     */
+    public static function tokenName(Request $request): string
+    {
+        $name = Str::limit(trim((string) ($request->input('device_name') ?: 'vasetra-mobile')), 150, '');
+
+        if ($request->filled('device_id')) {
+            $name .= ' #' . substr(hash('sha256', (string) $request->input('device_id')), 0, 16);
+        }
+
+        return $name;
+    }
+
     /**
      * Login Mobile API
      */
@@ -45,6 +66,8 @@ class AuthController extends Controller
         $request->validate([
             'login' => ['required', 'string'],
             'password' => ['required', 'string'],
+            'device_name' => ['nullable', 'string', 'max:255'],
+            'device_id' => ['nullable', 'string', 'max:191'],
         ], [
             'login.required' => 'Email or WhatsApp number is required.',
             'password.required' => 'Password is required.',
@@ -178,25 +201,38 @@ class AuthController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | Revoke Existing Mobile Tokens
+        | Token per perangkat (multi-device)
         |--------------------------------------------------------------------------
         |
-        | Untuk sementara kita gunakan satu active token per user/device
-        | flow sederhana. Nanti bisa kita kembangkan menjadi multi-device.
+        | Dulu setiap login menghapus SEMUA token user, sehingga login di perangkat
+        | lain (HP kedua, emulator, tester lain) membuat perangkat pertama langsung
+        | ter-logout ("baru 1 menit tiba-tiba keluar").
+        |
+        | Sekarang:
+        |  - device_id (opsional, ID instalasi aplikasi) dikirim → token lama dari
+        |    perangkat yang SAMA saja yang dicabut.
+        |  - Maksimal maxDevices() token aktif; yang paling lama tidak dipakai dicabut.
         |
         */
 
-        $user->tokens()->delete();
+        $token = $user->createToken(self::tokenName($request))->plainTextToken;
+        $newTokenId = (int) Str::before($token, '|');
 
-        /*
-        |--------------------------------------------------------------------------
-        | Create Sanctum Token
-        |--------------------------------------------------------------------------
-        */
+        if ($request->filled('device_id')) {
+            $user->tokens()
+                ->where('name', self::tokenName($request))
+                ->where('id', '!=', $newTokenId)
+                ->delete();
+        }
 
-        $token = $user->createToken(
-            Str::limit((string) ($request->input('device_name') ?: 'vasetra-mobile'), 100, '')
-        )->plainTextToken;
+        $keep = $user->tokens()
+            ->orderByRaw('COALESCE(last_used_at, created_at) DESC')
+            ->orderByDesc('id')
+            ->limit(self::maxDevices())
+            ->pluck('id')
+            ->push($newTokenId);
+
+        $user->tokens()->whereNotIn('id', $keep->all())->delete();
 
         $expiration = config('sanctum.expiration');
 

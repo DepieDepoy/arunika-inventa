@@ -49,7 +49,7 @@ class BranchTransferController extends Controller
             'transfers' => $transfers,
             'counts' => $counts,
             'status' => $status,
-            'restricted' => BranchAccess::restrictedBranchId($user),
+            'restricted' => BranchAccess::fixedBranchId($user),
         ]);
     }
 
@@ -66,7 +66,7 @@ class BranchTransferController extends Controller
             'fromOptions' => BranchAccess::options($companyId, $user),
             'toOptions' => Branch::query()->where('company_id', $companyId)->where('status', 1)
                 ->orderByDesc('is_head_office')->orderBy('branch_name')->get(),
-            'restricted' => BranchAccess::restrictedBranchId($user),
+            'restricted' => BranchAccess::fixedBranchId($user),
         ]);
     }
 

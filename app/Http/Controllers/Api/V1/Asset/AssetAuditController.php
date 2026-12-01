@@ -60,12 +60,12 @@ class AssetAuditController extends ApiController
         return $this->ok([
             'branches' => BranchAccess::options($companyId, $user)->map(fn ($b) => BranchController::presentBranch($b))->values(),
             // null = boleh pilih "Semua cabang"; terisi = cabang user (wajib).
-            'my_branch_id' => BranchAccess::restrictedBranchId($user),
+            'my_branch_id' => BranchAccess::fixedBranchId($user),
             'multi_branch' => BranchAccess::hasMultiple($companyId),
             // Master lokasi per cabang: [{branch_id, branch_name, locations:[{id,name}]}]
             'locations' => \App\Models\Location::query()
                 ->where('company_id', $companyId)->where('status', 1)
-                ->when(BranchAccess::restrictedBranchId($user), fn ($q, $b) => $q->where('branch_id', $b))
+                ->tap(fn ($q) => BranchAccess::scopeBranches($q, $user))
                 ->with('branch:id,branch_name')->orderBy('branch_id')->orderBy('name')->get()
                 ->groupBy('branch_id')
                 ->map(fn ($items, $branchId) => [

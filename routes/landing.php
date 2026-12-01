@@ -24,6 +24,14 @@ Route::post('/event', [EventRegistrationController::class, 'store'])->middleware
 Route::get('/en/event', [EventRegistrationController::class, 'show'])->defaults('locale', 'en')->name('event.show.en');
 Route::post('/en/event', [EventRegistrationController::class, 'store'])->defaults('locale', 'en')->middleware('throttle:event-register')->name('event.store.en');
 
+// QR Keluhan (fitur Enterprise): form publik per titik QR & cek status laporan.
+Route::get('/lapor/tiket/{token}', [\App\Http\Controllers\Landing\ComplaintController::class, 'track'])
+    ->where('token', '[a-z0-9]{40}')->middleware('throttle:60,1')->name('complaints.public.track');
+Route::get('/lapor/{token}', [\App\Http\Controllers\Landing\ComplaintController::class, 'show'])
+    ->where('token', '[a-z0-9]{20,40}')->middleware('throttle:60,1')->name('complaints.public.show');
+Route::post('/lapor/{token}', [\App\Http\Controllers\Landing\ComplaintController::class, 'store'])
+    ->where('token', '[a-z0-9]{20,40}')->middleware('throttle:complaint-report')->name('complaints.public.store');
+
 // Sitemap untuk Google Search Console / Bing Webmaster.
 Route::get('/sitemap.xml', SitemapController::class)->name('sitemap');
 

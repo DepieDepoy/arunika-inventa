@@ -39,6 +39,11 @@ Illuminate\Support\Facades\Schedule::command('backoffice:scan-storage')
     ->hourly()
     ->withoutOverlapping();
 
+// Hasil perbaikan yang tidak dikonfirmasi pelapor sampai batas waktu dianggap sesuai.
+Illuminate\Support\Facades\Schedule::command('maintenance:auto-confirm')
+    ->hourly()
+    ->withoutOverlapping();
+
 // Pengingat garansi aset: 30 hari, 7 hari, dan pada hari garansi berakhir.
 Illuminate\Support\Facades\Schedule::command('assets:warranty-reminders')
     ->dailyAt('07:30')

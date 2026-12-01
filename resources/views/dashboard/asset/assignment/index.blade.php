@@ -865,6 +865,12 @@
 
                             <tbody>
 
+                                @php
+                                    // BAST per baris serah terima (fitur handover_document).
+                                    $bastMap = \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::HANDOVER_DOCUMENT)
+                                        ? \App\Models\HandoverDocument::query()->whereIn('asset_assignment_id', $assignments->pluck('id'))->get(['id', 'asset_assignment_id', 'document_no', 'status'])->keyBy('asset_assignment_id')
+                                        : collect();
+                                @endphp
                                 @foreach($assignments as $assignment)
 
                                     @php
@@ -1129,6 +1135,13 @@
                                                 {{ $assignment->creator?->name ?? '-' }}
 
                                             </div>
+
+                                            @if($bast = $bastMap->get($assignment->id))
+                                                <a href="{{ route('handovers.print', $bast->id) }}" target="_blank" class="small d-inline-block mt-1">
+                                                    <i class="bi bi-file-earmark-check"></i> {{ $bast->document_no }}
+                                                    @if($bast->status === 'pending')<span class="badge bg-warning-subtle text-warning">{{ __('Menunggu konfirmasi') }}</span>@endif
+                                                </a>
+                                            @endif
 
                                         </td>
 

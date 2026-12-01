@@ -7,6 +7,13 @@ Panduan integrasi aplikasi Flutter (Android & iOS) dengan backend Vasetra.
 - **Autentikasi**: Bearer token (Laravel Sanctum), header `Authorization: Bearer <token>`
 - **Koleksi Postman**: [`Vasetra-Mobile-API.postman_collection.json`](Vasetra-Mobile-API.postman_collection.json)
 
+> **Pembaruan 1 Des 2026** (semua aditif, aplikasi lama tetap jalan):
+> - **Login multi-perangkat**: login di HP lain tidak lagi mengeluarkan HP pertama (penyebab "baru 1 menit tiba-tiba ter-logout"). Kirim `device_id` saat login. Lihat [3.1](#31-publik--autentikasi).
+> - `GET /me` → objek baru **`features`** (fitur paket & pengaturan perusahaan, badge). Lihat [3.1](#31-publik--autentikasi).
+> - **Checklist maintenance** saat Complete (`checklist[...]`). Lihat [3.6](#36-maintenance-).
+> - Endpoint baru: **Persetujuan Saya** ([3.17](#317-persetujuan-saya-approval-berjenjang-)), **Permintaan Aset** ([3.18](#318-permintaan-aset-)), **Konfirmasi Pekerjaan** ([3.19](#319-konfirmasi-pekerjaan-pelapor-)).
+> - Ringkasan tugas untuk aplikasi Flutter: [bagian 8](#8-daftar-pekerjaan-aplikasi-flutter).
+
 ---
 
 ## 1. Aturan umum
@@ -67,6 +74,10 @@ Tampilkan `message` ke user. Pakai `code` untuk logika aplikasi. `errors` hanya 
 | 426 | `UPGRADE_REQUIRED` | Versi aplikasi di bawah minimal → layar wajib update; `data.store_url` berisi link toko |
 | 503 | `MAINTENANCE` | Mode pemeliharaan aplikasi aktif → layar "sedang pemeliharaan" + tombol coba lagi |
 | 422 | `INVALID_PASSWORD` | Password salah saat hapus akun |
+| 422 | `CHECKLIST_INVALID` | Checklist maintenance belum lengkap / di luar format → tampilkan `errors["checklist.{item_id}"]` di butir terkait |
+| 422 | `APPROVAL_NOT_ALLOWED` | Tidak boleh memutuskan (pengajuan sendiri, bukan giliran Anda, sudah diputuskan) |
+| 422 | `ALREADY_CONFIRMED` | Hasil pekerjaan sudah dikonfirmasi / dikomplain sebelumnya → muat ulang |
+| 403 | `FEATURE_NOT_AVAILABLE` | Fitur Enterprise belum ada di paket → sembunyikan menu sesuai `features` di `/me` |
 | 429 | `TOO_MANY_LOGIN_ATTEMPTS` | Login dikunci; tampilkan hitung mundur dari `retry_after` (detik) |
 | 429 | `RATE_LIMITED` | Terlalu banyak request; coba lagi nanti |
 | 500 | `SERVER_ERROR` | Tampilkan pesan umum + tombol coba lagi |
@@ -141,6 +152,9 @@ Untuk endpoint `PUT` yang membawa file, kirim **POST** dengan field tambahan `_m
 | Mutasi aset antar-cabang: kirim & batalkan / terima | `branch.transfer` / `branch.receive` |
 | Audit fisik: lihat & laporan / buat-selesaikan-batalkan / scan | `asset_audit.view` / `asset_audit.create` / `asset_audit.scan` |
 | Master lokasi: lihat / tambah / ubah / hapus | `location.view` / `location.create` / `location.edit` / `location.delete` |
+| Permintaan Aset: ajukan / setujui (tanpa rantai atasan) / catat aset | `asset.request` / `asset.request_approve` / `asset.create` |
+| Persetujuan Saya (rantai atasan) | semua user; isi daftar hanya tahap milik user |
+| Konfirmasi Pekerjaan (pelapor) | semua user; hanya request miliknya, fitur `maintenance_confirmation` |
 
 Server tetap memeriksa izin; aplikasi hanya menyesuaikan tampilan.
 
@@ -176,7 +190,13 @@ membaca `permissions`, bukan menebak dari nama role.
 8. Menu **Profil** wajib punya: link Kebijakan Privasi & Syarat Layanan (`app-info.links`) dan tombol **Hapus akun** (`POST /account/delete`) — syarat Google Play & App Store.
 9. Logo perusahaan: `company.logo_url` di `/me` (null = tampilkan logo Vasetra).
 
-Token berlaku **60 hari** (`expires_at` pada respons login). Login di perangkat baru akan mengeluarkan sesi di perangkat lama (satu sesi aktif per user).
+Token berlaku **60 hari** (`expires_at` pada respons login). **Satu akun boleh login di beberapa perangkat**
+(bawaan maks. 5, `MOBILE_MAX_DEVICES`). Bila melebihi, token yang paling lama tidak dipakai dicabut.
+
+> **Catatan perbaikan "tiba-tiba ter-logout"**: sebelum 1 Des 2026 setiap login menghapus **semua** token akun itu.
+> Login dengan akun yang sama di HP lain / emulator / Flutter web / tester lain membuat perangkat pertama
+> mendapat 401 pada request berikutnya, sehingga aplikasi menampilkan "Sesi Anda telah berakhir". Aplikasi sudah
+> menangani 401 dengan benar; perbaikannya ada di server.
 
 ---
 
@@ -201,6 +221,7 @@ Keterangan: 🔓 publik · 🔐 perlu token · 💳 perlu langganan aktif · �
   "login": "email@perusahaan.com atau 0812xxxx",
   "password": "rahasia",
   "device_name": "Samsung A55",
+  "device_id": "uuid-instalasi (disarankan)",
   "fcm_token": "opsional",
   "platform": "android"
 }
@@ -227,6 +248,34 @@ Respons `data`: `token`, `token_type`, `expires_at`, dan isi yang sama dengan `G
   }
 }
 ```
+
+- `device_id` (opsional, disarankan): ID acak yang dibuat **sekali per instalasi** dan disimpan di secure storage
+  (mis. `Uuid().v4()`). Login ulang dengan `device_id` yang sama hanya mencabut token lama dari perangkat itu.
+  Tanpa `device_id`, token lama tidak dicabut (habis sendiri setelah 60 hari / batas perangkat).
+- `device_name` sebaiknya nama model HP (mis. dari `device_info_plus`), bukan teks tetap "Vasetra Android".
+
+Objek **`features`** (juga di `GET /me` & `/profile`) untuk menampilkan menu fitur Enterprise:
+
+```json
+"features": {
+  "plan_features": ["org_structure", "approval_chain", "maintenance_checklist", "maintenance_confirmation"],
+  "asset_requires_approval": true,
+  "asset_direct_max_price": 1000000,
+  "disposal_requires_approval": true,
+  "maintenance_checklist": true,
+  "maintenance_confirmation": true,
+  "pending_approvals": 2,
+  "pending_confirmations": 1
+}
+```
+
+| Field | Pakai untuk |
+|---|---|
+| `asset_requires_approval` | `true` → tombol **Tambah aset** diganti **Ajukan permintaan aset** (kecuali user punya `asset.create_direct`). Nilai di bawah `asset_direct_max_price` boleh langsung dicatat |
+| `maintenance_checklist` | Paket punya checklist; template per request ada di `data.checklist` detail request tim |
+| `maintenance_confirmation` | Perusahaan mewajibkan konfirmasi pelapor → tampilkan menu **Konfirmasi Pekerjaan** |
+| `pending_approvals` | Badge menu **Persetujuan Saya** (tampilkan menu bila > 0 atau `approval_chain` aktif) |
+| `pending_confirmations` | Badge menu **Konfirmasi Pekerjaan** |
 
 **POST /forgot-password**: body `{ "email": "…" }`. Respons selalu sukses (untuk keamanan). Halaman reset password ada di web.
 
@@ -408,7 +457,7 @@ Bila perusahaan belum punya role teknisi, notifikasi request baru dikirim ke Adm
 | GET | `/maintenance/team/requests/{id}` | maintenance.view | |
 | POST | `/maintenance/team/requests/{id}/take` | maintenance.edit (bukan Administrator) | pending → in_progress. Hanya teknisi: Administrator ditolak 403 `TECHNICIAN_ONLY`. Gagal: 409 `ALREADY_TAKEN`. Flag `can_take` di setiap request sudah memperhitungkan aturan ini |
 | POST | `/maintenance/team/requests/{id}/progress` | maintenance.edit | `note` (5–5000), `photos[]` (maks. 10, ≤ 10 MB) |
-| POST | `/maintenance/team/requests/{id}/complete` | maintenance.edit | `action_taken`, `maintenance_date`, `after_photos[]` (1–10), `technician_name`?, `vendor_id`?, `cost`?, `next_maintenance_date`?, `notes`? |
+| POST | `/maintenance/team/requests/{id}/complete` | maintenance.edit | `action_taken`, `maintenance_date`, `after_photos[]` (1–10), `technician_name`?, `vendor_id`?, `cost`?, `next_maintenance_date`?, `notes`?, **`checklist[item_id]`**, **`checklist_photo[item_id]`** (lihat *Checklist* di bawah) |
 
 `scope` untuk daftar tim (cocok untuk tab di aplikasi):
 
@@ -436,7 +485,61 @@ Setiap item request memuat penanda tampilan, jadi aplikasi tidak perlu menghitun
 - `can_take` → tampilkan tombol **Ambil**.
 - `can_work` → tampilkan tombol **Progress** & **Selesaikan** (hanya teknisi yang mengambil).
 - `can_edit` → pemohon boleh ubah / batalkan.
-- Notifikasi request memiliki `target.screen = "maintenance_request"` dan `data.action` (`created`, `taken`, `progress`, `completed`, `closed`).
+- Notifikasi request memiliki `target.screen = "maintenance_request"` dan `data.action` (`created`, `taken`, `progress`, `completed`, `closed`, `confirmed`, `confirmation_rejected`).
+  Notifikasi `completed` dengan `data.needs_confirmation = true` → buka layar **Konfirmasi Pekerjaan**.
+
+Field tambahan di setiap item request (null bila fitur tidak aktif):
+
+```json
+{
+  "confirmation": {
+    "status": "pending", "status_label": "Menunggu konfirmasi pelapor",
+    "due_at": "2026-12-04T10:00:00+07:00", "confirmed_at": null, "confirmed_by": null, "note": null
+  },
+  "can_confirm": true,
+  "follow_up_of_id": null
+}
+```
+
+`confirmation.status`: `pending` · `confirmed` · `auto_confirmed` (tidak dijawab sampai batas) · `rejected` (dikomplain).
+`follow_up_of_id` ≠ null → request ini lanjutan dari komplain request lain (tampilkan "Lanjutan dari #…").
+
+**Checklist maintenance (fitur Enterprise `maintenance_checklist`)**
+
+`GET /maintenance/team/requests/{id}` sekarang juga mengembalikan:
+
+```json
+"data": {
+  "request": { "...": "..." },
+  "checklist": {
+    "id": 3, "name": "Checklist AC Split", "description": "…",
+    "items": [
+      { "id": 11, "label": "Filter dibersihkan", "type": "ok", "unit": null, "min_value": null, "max_value": null, "required": true, "help": null },
+      { "id": 12, "label": "Suhu udara keluar", "type": "number", "unit": "°C", "min_value": 14, "max_value": 20, "required": true, "help": "Ukur 15 menit setelah AC menyala" },
+      { "id": 13, "label": "Foto sesudah", "type": "photo", "required": true }
+    ]
+  },
+  "checklist_result": null
+}
+```
+
+- `checklist` hanya terisi saat request `in_progress` **dan** aset punya template (kategori/subkategori). `null` = Complete seperti biasa.
+- `checklist_result` terisi setelah selesai (juga di `GET /maintenance-requests/{id}` milik pemohon):
+  `template_name`, `issues_count`, `filled_by`, `filled_at`, `answers[]` (`label`, `type`, `value`, `display`, `unit`, `normal_range`, `photo_url`, `is_issue`).
+
+Cara mengirim saat Complete (multipart):
+
+| `type` | Field | Nilai |
+|---|---|---|
+| `ok` | `checklist[11]` | `ok` / `not_ok` |
+| `yesno` | `checklist[id]` | `yes` / `no` |
+| `number` | `checklist[12]` | angka (`18.5`); di luar `min_value`–`max_value` tetap diterima tapi ditandai "perlu perhatian" → beri warna merah di form |
+| `text` | `checklist[id]` | teks ≤ 490 |
+| `photo` | `checklist_photo[13]` | file JPG/PNG ≤ 10 MB |
+
+Butir `required` yang kosong → **422 `CHECKLIST_INVALID`** dengan `errors["checklist.12"]`.
+Aplikasi lama yang belum mengirim `checklist` masih diterima. Setelah semua user memakai aplikasi baru, server
+dapat mewajibkannya dengan `MOBILE_CHECKLIST_REQUIRED=true`.
 
 ### 3.7 Kalender 🔐💳
 
@@ -656,6 +759,79 @@ Respons **scan**: `message` (toast), `data.item`, `data.already_scanned`, `data.
 bukan petugas → **403 `FORBIDDEN`**. Abaikan kode yang sama dalam ±2,5 detik di sisi aplikasi. Batas 240 scan/menit.
 Saat beberapa petugas scan bersamaan, muat ulang `GET /asset-audits/{id}` berkala (mis. 20 detik) untuk progres terbaru.
 
+### 3.17 Persetujuan Saya (approval berjenjang) 🔐💳
+
+Tahap approval yang ditujukan ke user login, mengikuti rantai atasan di Struktur Organisasi (fitur `approval_chain`).
+Jenis (`kind`): `disposal` (penghapusan aset) dan `asset_request` (permintaan aset).
+
+| Method | Path | Body / Query |
+|---|---|---|
+| GET | `/approvals?tab=pending` | `tab` = `pending` (bawaan) / `history`; ber-halaman. `data.pending_count` untuk badge |
+| POST | `/approvals/{kind}/{id}/approve` | `decision_note`? (≤ 500). `id` = id pengajuan (`request_id`) |
+| POST | `/approvals/{kind}/{id}/reject` | `decision_note` wajib (5–500) |
+
+Item daftar:
+
+```json
+{
+  "step_id": 41, "kind": "asset_request", "kind_label": "Permintaan aset", "request_id": 9,
+  "step_no": 1, "total_steps": 2, "is_last_step": false, "status": "pending", "note": null,
+  "decided_at": null, "created_at": "2026-12-01T09:12:00+07:00",
+  "request": { "request_no": "PA-202612-0009", "item_name": "Laptop staf baru", "quantity": 2, "total_estimate": 24000000, "...": "..." },
+  "chain": [
+    { "step_no": 1, "approver": "Rina (SPV)", "status": "pending", "decided_at": null, "note": null },
+    { "step_no": 2, "approver": "Andi (Manager)", "status": "waiting", "decided_at": null, "note": null }
+  ]
+}
+```
+
+`request` untuk `disposal`: `request_no`, `type`/`type_label` (rusak/hilang/dijual/dihibahkan), `disposal_date`, `proceeds`,
+`book_value`, `notes`, `document_url`, `requester`, `asset` (`code`, `name`, `location`, `purchase_price`).
+
+Respons approve: `data.status` = `approved` (tahap terakhir) atau `forwarded` (+ `data.next_approver`). Reject: `rejected`.
+Gagal: **422 `APPROVAL_NOT_ALLOWED`** (pengajuan sendiri, bukan giliran, sudah diputuskan).
+Notifikasi: `type` = `asset_disposal_request` / `asset_request` → buka layar ini.
+
+### 3.18 Permintaan Aset 🔐💳
+
+Dipakai bila `features.asset_requires_approval = true`. Pengaju melihat permintaannya sendiri; penyetuju
+(`asset.request_approve`) & pencatat (`asset.create`) melihat semua permintaan di cabangnya.
+
+| Method | Path | Izin | Body / Query |
+|---|---|---|---|
+| GET | `/asset-requests` | asset.request / asset.request_approve / asset.create | `status` (`pending`/`approved`/`fulfilled`/`rejected`/`withdrawn`), `search` |
+| GET | `/asset-requests/{id}` | (yang boleh melihat) | detail + `chain` |
+| POST | `/asset-requests` | asset.request | multipart: `item_name`, `quantity` (1–10000), `reason` (10–2000), `category_id`?, `estimated_price`? (per unit), `branch_id`?, `location`?, `for_user_id`?, `needed_by`? (≥ hari ini), `document`? (pdf/jpg/png ≤ 10 MB) |
+| POST | `/asset-requests/{id}/approve` | penyetuju | `decision_note`? |
+| POST | `/asset-requests/{id}/reject` | penyetuju | `decision_note` (5–500) |
+| POST | `/asset-requests/{id}/withdraw` | pengaju | Tarik selama `pending` |
+
+Item: `id`, `request_no`, `item_name`, `category`, `quantity`, `fulfilled_quantity`, `estimated_price`, `total_estimate`,
+`branch`, `location`, `needed_by`, `reason`, `document_url`, `status`, `status_label`, `decision_note`, `decided_at`,
+`requester`, `created_at`, **`can_withdraw`**, **`can_decide`**, `current_approver`.
+
+Setelah disetujui, aset **dicatat di dashboard web** oleh petugas aset (form tambah aset terisi dari permintaan).
+
+### 3.19 Konfirmasi Pekerjaan (pelapor) 🔐💳
+
+Fitur Enterprise `maintenance_confirmation`, aktif bila `features.maintenance_confirmation = true`.
+Setelah teknisi menyelesaikan request, pelapor mengecek hasilnya. Status request **tetap `completed`**.
+
+| Method | Path | Body / Query |
+|---|---|---|
+| GET | `/maintenance-confirmations?tab=pending` | `tab` = `pending` / `history`. `data.pending_count`, `data.required` |
+| POST | `/maintenance-confirmations/{id}/confirm` | — ("Sesuai") |
+| POST | `/maintenance-confirmations/{id}/reject` | `note` wajib (5–1000) ("Belum beres") |
+
+Item: `id`, `request_type`, `description`, `asset` (`code`, `name`), `handler`, `completed_at`, `action_taken`,
+`after_photos[]` (URL), `checklist_result`, `confirmation` (`status`, `status_label`, `due_at`, `confirmed_at`, `confirmed_by`, `note`),
+`can_confirm`, `follow_up_ids`.
+
+- **Belum beres** → server otomatis membuat **request lanjutan** (atau menempelkan komplain ke request aktif aset itu)
+  dan memberi tahu teknisi. Respons: `data.follow_up_request_id`, `data.follow_up_created`.
+- Tidak dijawab sampai `due_at` → otomatis `auto_confirmed` (cron per jam).
+- Sudah diputuskan → **422 `ALREADY_CONFIRMED`**. Paket tanpa fitur → **403 `FEATURE_NOT_AVAILABLE`**.
+
 ---
 
 ## 4. Langganan & pembayaran di aplikasi
@@ -672,6 +848,8 @@ Pembelian paket, perpanjangan, upgrade, dan add-on **tidak disediakan di aplikas
 
 ```
 SANCTUM_EXPIRATION=86400          # menit (60 hari); kosongkan = tanpa batas
+MOBILE_MAX_DEVICES=5              # perangkat login bersamaan per akun (1 = perilaku lama: satu sesi)
+MOBILE_CHECKLIST_REQUIRED=false   # true setelah semua user memakai aplikasi yang mengirim checklist
 MOBILE_SUPPORT_EMAIL=
 FIREBASE_CREDENTIALS=storage/app/private/firebase.json   # service account Firebase (push ke HP)
 ```
@@ -679,7 +857,16 @@ FIREBASE_CREDENTIALS=storage/app/private/firebase.json   # service account Fireb
 Versi minimal/terbaru, link toko, mode pemeliharaan, serta saklar notifikasi browser & aplikasi
 diatur di **Backoffice › Aplikasi mobile** (nilai `MOBILE_*` di .env hanya bawaan awal).
 
-Cron server wajib aktif: `* * * * * php artisan schedule:run` (pengingat langganan & pembersihan token kedaluwarsa).
+Cron server wajib aktif: `* * * * * php artisan schedule:run` (pengingat langganan, pembersihan token kedaluwarsa,
+konfirmasi otomatis hasil perbaikan).
+
+Mengecek nilai yang benar-benar dipakai server (setelah `php artisan optimize`, perubahan .env baru berlaku
+setelah `php artisan optimize:clear && php artisan optimize`):
+
+```
+php artisan config:show sanctum.expiration
+php artisan config:show mobile
+```
 
 ---
 
@@ -709,3 +896,39 @@ untuk server (`FIREBASE_CREDENTIALS`).
 ## 7. Khusus web
 
 Import/export Excel, cetak label QR, profil & logo perusahaan, dan pembelian/upgrade paket hanya di dashboard web.
+
+---
+
+## 8. Daftar pekerjaan aplikasi Flutter
+
+Urutan yang disarankan (semua endpoint sudah tersedia di server):
+
+1. **Login multi-perangkat** (`lib/models/auth_model.dart`, `lib/config/app_config.dart`)
+   - Buat `device_id` sekali (UUID) lalu simpan di `SessionStorage`; kirim di `POST /login`.
+   - `device_name` dari `device_info_plus` (mis. "Samsung SM-A556E") supaya mudah dikenali.
+2. **Baca `features` dari `/me`** dan simpan di `Account` (`lib/entities/account.dart`); sembunyikan menu yang tidak aktif.
+3. **Checklist saat Selesaikan** (layar complete teknisi)
+   - Ambil `data.checklist` dari `GET /maintenance/team/requests/{id}`; render per `type` (OK/Tidak OK, Ya/Tidak, angka + satuan
+     dengan warna merah bila di luar batas, teks, foto).
+   - Kirim `checklist[id]` & `checklist_photo[id]` bersama form; tampilkan `errors["checklist.{id}"]` bila 422 `CHECKLIST_INVALID`.
+   - Tampilkan `checklist_result` di detail request yang sudah selesai (teknisi & pemohon).
+4. **Konfirmasi Pekerjaan** (menu baru untuk pemohon, badge `pending_confirmations`)
+   - Daftar `GET /maintenance-confirmations`; tombol **Sesuai** dan **Belum beres** (wajib alasan).
+   - Notifikasi `completed` + `needs_confirmation` membuka layar ini.
+   - Di detail request: tampilkan `confirmation.status_label` dan tautan request lanjutan.
+5. **Persetujuan Saya** (menu baru, badge `pending_approvals`): daftar + setujui / tolak (alasan wajib).
+6. **Permintaan Aset**: bila `asset_requires_approval`, tombol tambah aset → form permintaan; daftar status; tarik permintaan.
+7. Setelah versi baru tersebar: naikkan versi minimal di Backoffice › Aplikasi mobile, lalu set
+   `MOBILE_CHECKLIST_REQUIRED=true` di server.
+
+### Fitur web yang belum punya API (menyusul)
+
+Sudah ada di dashboard web, endpoint mobile belum dibuat:
+
+- **Multi-PT**: data API sudah otomatis mengikuti cakupan admin PT. `presentBranch` kini membawa `is_entity`,
+  `parent_id`, `entity_name`. Pilihan cabang dua langkah (PT → cabang) bisa dibuat dari data itu.
+- **QR Keluhan** (`public_complaint`): halaman publik `/lapor/{token}` sudah bisa dibuka dari HP tanpa aplikasi.
+  Daftar & tindak lanjut laporan untuk petugas belum ada di API.
+- **BAST** (`handover_document`): notifikasi `type = handover`. Konfirmasi "Saya terima" dan cetak belum ada di API
+  (sementara arahkan ke web `/dashboard/handovers`).
+- **Aset kelompok** (`asset_group`): kolom `quantity` & `unit` belum ikut di respons aset.

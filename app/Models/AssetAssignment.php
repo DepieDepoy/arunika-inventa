@@ -22,6 +22,12 @@ class AssetAssignment extends Model
         return $this->asset?->asset_name;
     }
 
+    /** BAST otomatis (fitur paket handover_document) dari jalur serah terima mana pun. */
+    protected static function booted(): void
+    {
+        static::created(fn (AssetAssignment $assignment) => app(\App\Services\Asset\HandoverService::class)->fromAssignment($assignment));
+    }
+
     protected $fillable = [
         'asset_id',
         'user_id',

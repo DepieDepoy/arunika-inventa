@@ -259,6 +259,39 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 Route::get('/{id}/export', [$c, 'export'])->whereNumber('id')->middleware(['permission:asset_audit.view', 'throttle:20,1'])->name('export');
             });
 
+            // Persetujuan Saya (approval berjenjang): penghapusan aset & permintaan aset.
+            Route::prefix('approvals')->name('approvals.')->group(function () {
+                $c = \App\Http\Controllers\Api\V1\ApprovalController::class;
+                Route::get('/', [$c, 'index'])->name('index');
+                Route::post('/{kind}/{id}/approve', [$c, 'approve'])->whereIn('kind', $c::KINDS)->whereNumber('id')
+                    ->middleware('subscription.active')->name('approve');
+                Route::post('/{kind}/{id}/reject', [$c, 'reject'])->whereIn('kind', $c::KINDS)->whereNumber('id')
+                    ->middleware('subscription.active')->name('reject');
+            });
+
+            // Permintaan Aset.
+            Route::prefix('asset-requests')->name('asset-requests.')->group(function () {
+                $c = \App\Http\Controllers\Api\V1\Asset\AssetRequestController::class;
+                Route::get('/', [$c, 'index'])->middleware('permission:asset.request|asset.request_approve|asset.create')->name('index');
+                Route::get('/{id}', [$c, 'show'])->whereNumber('id')->name('show');
+                Route::middleware('subscription.active')->group(function () use ($c) {
+                    Route::post('/', [$c, 'store'])->middleware('permission:asset.request')->name('store');
+                    Route::post('/{id}/approve', [$c, 'approve'])->whereNumber('id')->name('approve');
+                    Route::post('/{id}/reject', [$c, 'reject'])->whereNumber('id')->name('reject');
+                    Route::post('/{id}/withdraw', [$c, 'withdraw'])->whereNumber('id')->name('withdraw');
+                });
+            });
+
+            // Konfirmasi pelapor atas hasil perbaikan (fitur Enterprise).
+            Route::prefix('maintenance-confirmations')->name('maintenance-confirmations.')
+                ->middleware('feature:maintenance_confirmation')
+                ->group(function () {
+                    $c = \App\Http\Controllers\Api\V1\Maintenance\MaintenanceConfirmationController::class;
+                    Route::get('/', [$c, 'index'])->name('index');
+                    Route::post('/{id}/confirm', [$c, 'confirm'])->whereNumber('id')->name('confirm');
+                    Route::post('/{id}/reject', [$c, 'reject'])->whereNumber('id')->name('reject');
+                });
+
             // Laporan mingguan / bulanan / tahunan.
             Route::get('/reports', [\App\Http\Controllers\Api\V1\ReportController::class, 'show'])
                 ->middleware('permission:report.view')->name('reports.show');

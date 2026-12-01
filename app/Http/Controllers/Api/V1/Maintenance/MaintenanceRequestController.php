@@ -100,7 +100,45 @@ class MaintenanceRequestController extends Controller
             'can_work' => $isMine,
             'can_edit' => $maintenanceRequest->status === 'pending'
                 && (int) $maintenanceRequest->requested_by === $userId,
+
+            // Konfirmasi pelapor (fitur Enterprise). null = tidak perlu konfirmasi.
+            'confirmation' => $maintenanceRequest->confirmation_status ? [
+                'status' => $maintenanceRequest->confirmation_status,
+                'status_label' => __(MaintenanceRequest::CONFIRMATION_LABELS[$maintenanceRequest->confirmation_status] ?? $maintenanceRequest->confirmation_status),
+                'due_at' => $maintenanceRequest->confirmation_due_at?->toIso8601String(),
+                'confirmed_at' => $maintenanceRequest->confirmed_at?->toIso8601String(),
+                'confirmed_by' => $maintenanceRequest->confirmed_by ? (int) $maintenanceRequest->confirmed_by : null,
+                'note' => $maintenanceRequest->confirmation_note,
+            ] : null,
+            'can_confirm' => $maintenanceRequest->awaitingConfirmation()
+                && (int) $maintenanceRequest->requested_by === $userId,
+            'follow_up_of_id' => $maintenanceRequest->follow_up_of_id ? (int) $maintenanceRequest->follow_up_of_id : null,
         ];
+    }
+
+    /**
+     * Checklist maintenance (fitur Enterprise):
+     *  - checklist        : template yang wajib diisi saat Complete (hanya saat
+     *                       request sedang dikerjakan), null bila aset tanpa template.
+     *  - checklist_result : hasil yang sudah diisi (setelah selesai), null bila tidak ada.
+     */
+    protected function checklistPayload(MaintenanceRequest $maintenanceRequest, bool $withTemplate = true): array
+    {
+        $service = app(\App\Services\Maintenance\ChecklistService::class);
+
+        $payload = [
+            'checklist_result' => $service->presentResult(
+                \App\Models\MaintenanceChecklist::query()->where('maintenance_request_id', $maintenanceRequest->id)->latest('id')->first()
+            ),
+        ];
+
+        if ($withTemplate) {
+            $payload['checklist'] = $maintenanceRequest->status === 'in_progress'
+                ? $service->presentTemplate($service->templateFor($maintenanceRequest->asset))
+                : null;
+        }
+
+        return $payload;
     }
 
     /**
@@ -227,7 +265,7 @@ class MaintenanceRequestController extends Controller
                 'request' => $this->formatRequestDetail(
                     $maintenanceRequest
                 ),
-            ],
+            ] + $this->checklistPayload($maintenanceRequest, withTemplate: false),
         ]);
     }
 
@@ -811,7 +849,7 @@ class MaintenanceRequestController extends Controller
                     $this->formatTeamRequestDetail(
                         $maintenanceRequest
                     ),
-            ],
+            ] + $this->checklistPayload($maintenanceRequest),
         ]);
     }
 
@@ -1368,6 +1406,42 @@ class MaintenanceRequestController extends Controller
 
         /*
         |--------------------------------------------------------------------------
+        | CHECKLIST (fitur Enterprise)
+        |--------------------------------------------------------------------------
+        |
+        | Field: checklist[item_id] = nilai, checklist_photo[item_id] = file.
+        | Aplikasi versi lama yang belum mengirim checklist tetap diterima, kecuali
+        | MOBILE_CHECKLIST_REQUIRED=true (aktifkan setelah semua user update).
+        |
+        */
+
+        $checklistService = app(\App\Services\Maintenance\ChecklistService::class);
+        $checklistTemplate = $checklistService->templateFor($asset);
+        $checklistRows = [];
+
+        $checklistSent = $request->has('checklist') || $request->hasFile('checklist_photo');
+
+        if ($checklistTemplate && ($checklistSent || config('mobile.checklist_required'))) {
+            try {
+                $checklistRows = $checklistService->validateAnswers(
+                    $checklistTemplate,
+                    (array) $request->input('checklist', []),
+                    (array) $request->file('checklist_photo', [])
+                );
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                return $this->error(
+                    collect($e->errors())->flatten()->first(),
+                    'CHECKLIST_INVALID',
+                    422,
+                    ['errors' => $e->errors()]
+                );
+            }
+        } else {
+            $checklistTemplate = null;
+        }
+
+        /*
+        |--------------------------------------------------------------------------
         | VENDOR COMPANY CHECK
         |--------------------------------------------------------------------------
         */
@@ -1453,7 +1527,10 @@ class MaintenanceRequestController extends Controller
 
         $storageCheck = CompanyStorage::checkUpload(
             (int) $user->company_id,
-            (array) ($request->file('after_photos') ?? [])
+            array_merge(
+                (array) ($request->file('after_photos') ?? []),
+                array_values(array_filter(array_column($checklistRows, 'photo')))
+            )
         );
 
         if (!$storageCheck['allowed']) {
@@ -1475,7 +1552,10 @@ class MaintenanceRequestController extends Controller
                 $asset,
                 $maintenanceCode,
                 $companyCode,
-                $datePath
+                $datePath,
+                $checklistService,
+                $checklistTemplate,
+                $checklistRows
             ) {
                 /*
                 |--------------------------------------------------------------------------
@@ -1643,6 +1723,20 @@ class MaintenanceRequestController extends Controller
                 |--------------------------------------------------------------------------
                 */
 
+                if ($checklistTemplate) {
+                    $checklistService->save(
+                        $checklistTemplate,
+                        $checklistRows,
+                        [
+                            'maintenance_id' => $maintenance->id,
+                            'maintenance_request_id' => $maintenanceRequest->id,
+                            'asset_id' => $asset->id,
+                        ],
+                        $user,
+                        'documents/' . $companyCode . '/maintenance/checklist/' . $datePath
+                    );
+                }
+
                 $maintenanceRequest->update([
                     'status' =>
                         'completed',
@@ -1664,6 +1758,9 @@ class MaintenanceRequestController extends Controller
         $maintenance->load([
             'photos',
         ]);
+
+        // Konfirmasi pelapor (fitur Enterprise, bila diaktifkan perusahaan).
+        app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->open($maintenanceRequest, $user);
 
         $this->notifier->completed($maintenanceRequest, $user, $maintenance);
 

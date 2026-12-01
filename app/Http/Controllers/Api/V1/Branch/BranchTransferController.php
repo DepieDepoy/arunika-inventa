@@ -60,7 +60,7 @@ class BranchTransferController extends ApiController
         // Jumlah mutasi masuk yang menunggu diterima user ini (untuk badge).
         $data['data']['incoming_pending'] = (clone $base)
             ->where('status', BranchTransfer::STATUS_SENT)
-            ->when($restricted, fn ($q) => $q->where('to_branch_id', $restricted))
+            ->tap(fn ($q) => BranchAccess::scopeBranches($q, $user, 'to_branch_id'))
             ->count();
 
         return response()->json($data);

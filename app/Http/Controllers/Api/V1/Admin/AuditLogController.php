@@ -25,8 +25,8 @@ class AuditLogController extends ApiController
             'user_id' => ['nullable', 'integer'],
         ]);
 
-        $query = AuditLog::query()
-            ->where('company_id', $request->user()->company_id)
+        $query = \App\Support\BranchAccess::scopeAuditLogs(AuditLog::query()
+            ->where('company_id', $request->user()->company_id), $request->user())
             ->when($request->filled('module'), fn ($q) => $q->where('module', $request->query('module')))
             ->when($request->filled('event'), fn ($q) => $q->where('event', $request->query('event')))
             ->when($request->filled('user_id'), fn ($q) => $q->where('user_id', $request->integer('user_id')))
@@ -55,8 +55,8 @@ class AuditLogController extends ApiController
 
     public function show(Request $request, int $id): JsonResponse
     {
-        $log = AuditLog::query()
-            ->where('company_id', $request->user()->company_id)
+        $log = \App\Support\BranchAccess::scopeAuditLogs(AuditLog::query()
+            ->where('company_id', $request->user()->company_id), $request->user())
             ->findOrFail($id);
 
         return $this->ok(['log' => [

@@ -59,7 +59,7 @@ class UserController extends Controller
 
         // Cabang: user dengan cabang hanya melihat aset cabangnya.
         $branches = \App\Support\BranchAccess::options((int) Auth::user()->company_id, Auth::user());
-        $branchRestricted = \App\Support\BranchAccess::isRestricted(Auth::user());
+        $branchRestricted = \App\Support\BranchAccess::fixedBranchId(Auth::user()) !== null;
 
         return view(
             'dashboard.user.index',
@@ -1626,14 +1626,16 @@ class UserController extends Controller
     protected function resolveBranchId(Request $request): int|false
     {
         $actor = Auth::user();
-        $restricted = \App\Support\BranchAccess::restrictedBranchId($actor);
+        $restricted = \App\Support\BranchAccess::fixedBranchId($actor);
 
         if ($restricted !== null) {
             return $restricted;
         }
 
         if (!$request->filled('branch_id')) {
-            return (int) \App\Support\BranchAccess::headOffice((int) $actor->company_id)->id;
+            // Admin PT: bawaan kantor induk PT-nya; Kantor Pusat: Kantor Pusat.
+            return \App\Support\BranchAccess::restrictedBranchId($actor)
+                ?? (int) \App\Support\BranchAccess::headOffice((int) $actor->company_id)->id;
         }
 
         $branch = \App\Support\BranchAccess::find((int) $actor->company_id, $request->branch_id, $actor);

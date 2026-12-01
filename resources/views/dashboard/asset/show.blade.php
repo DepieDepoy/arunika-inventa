@@ -105,7 +105,7 @@
             <a href="{{ route('assets.index') }}" class="text-muted small d-inline-flex align-items-center gap-1 mb-1">
                 <i class="bi bi-arrow-left"></i> {{ __('Data Aset') }}
             </a>
-            <h4>{{ $asset->asset_name }}</h4>
+            <h4>{{ $asset->asset_name }}@if($asset->quantityLabel()) <span class="badge bg-primary-subtle text-primary align-middle" style="font-size:.8rem">× {{ $asset->quantityLabel() }}</span>@endif</h4>
             <div class="ad-sub">
                 <span class="fw-bold">{{ $asset->asset_code }}</span>
                 <span>·</span>

@@ -457,6 +457,10 @@ class PermissionSeeder extends Seeder
             ['permission_name' => 'Manage Asset Audit', 'permission_code' => 'asset_audit.create', 'module' => 'asset_audit', 'action' => 'create', 'description' => 'Membuat, menyelesaikan, dan membatalkan sesi audit fisik'],
             ['permission_name' => 'Scan Asset Audit', 'permission_code' => 'asset_audit.scan', 'module' => 'asset_audit', 'action' => 'scan', 'description' => 'Scan QR / mencentang aset saat audit fisik'],
 
+            // QR Keluhan (fitur Enterprise public_complaint).
+            ['permission_name' => 'View Complaints', 'permission_code' => 'complaint.view', 'module' => 'complaint', 'action' => 'view', 'description' => 'Melihat & menindaklanjuti laporan keluhan / kondisi tidak aman dari QR publik'],
+            ['permission_name' => 'Manage Complaint QR', 'permission_code' => 'complaint.manage', 'module' => 'complaint', 'action' => 'manage', 'description' => 'Membuat, mencetak, dan menonaktifkan titik QR keluhan'],
+
         ];
 
         foreach ($permissions as $permission) {

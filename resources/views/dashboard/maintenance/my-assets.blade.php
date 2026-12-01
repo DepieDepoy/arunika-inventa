@@ -77,6 +77,30 @@
 
     <div class="container-xxl flex-grow-1 container-p-y">
 
+        {{-- Pengingat konfirmasi hasil perbaikan (fitur Enterprise) --}}
+        @php
+            $myConfirmPending = \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION)
+                ? app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->pendingCountFor(auth()->user())
+                : 0;
+        @endphp
+        @php
+            $myBastPending = \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::HANDOVER_DOCUMENT)
+                ? app(\App\Services\Asset\HandoverService::class)->pendingCountFor(auth()->user())
+                : 0;
+        @endphp
+        @if($myBastPending)
+            <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div><i class="bi bi-file-earmark-check me-1"></i>{{ __(':p1 berita acara serah terima menunggu konfirmasi penerimaan Anda.', ['p1' => $myBastPending]) }}</div>
+                <a href="{{ route('handovers.index') }}" class="btn btn-sm btn-info">{{ __('Lihat & konfirmasi') }}</a>
+            </div>
+        @endif
+        @if($myConfirmPending)
+            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div><i class="bi bi-person-check me-1"></i>{{ __(':p1 pekerjaan perbaikan sudah selesai dan menunggu konfirmasi Anda.', ['p1' => $myConfirmPending]) }}</div>
+                <a href="{{ route('maintenance.confirmations.index') }}" class="btn btn-sm btn-warning">{{ __('Cek & konfirmasi') }}</a>
+            </div>
+        @endif
+
         {{-- =====================================================
              PAGE HEADER
         ====================================================== --}}

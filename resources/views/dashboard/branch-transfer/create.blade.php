@@ -36,19 +36,15 @@
         <div class="row">
             <div class="col-md-6 mb-3">
                 <label class="form-label">{{ __('Dari cabang') }}</label>
-                <select name="from_branch_id" id="from_branch_id" class="form-select" required {{ $restricted ? 'readonly' : '' }}>
-                    @foreach($fromOptions as $b)
-                        <option value="{{ $b->id }}" @selected(old('from_branch_id', $restricted) == $b->id)>{{ $b->label() }}</option>
-                    @endforeach
+                <select name="from_branch_id" id="from_branch_id" class="form-select" required {{ $restricted ? 'readonly' : '' }} data-branch-tree>
+                    @include('dashboard.partials.branch-options', ['branches' => $fromOptions, 'selected' => old('from_branch_id', $restricted)])
                 </select>
             </div>
             <div class="col-md-6 mb-3">
                 <label class="form-label">{{ __('Ke cabang') }}</label>
-                <select name="to_branch_id" id="to_branch_id" class="form-select" required>
+                <select name="to_branch_id" id="to_branch_id" class="form-select" required data-branch-tree>
                     <option value="">{{ __('— Pilih cabang tujuan —') }}</option>
-                    @foreach($toOptions as $b)
-                        <option value="{{ $b->id }}" @selected(old('to_branch_id') == $b->id)>{{ $b->label() }}</option>
-                    @endforeach
+                    @include('dashboard.partials.branch-options', ['branches' => $toOptions, 'selected' => old('to_branch_id')])
                 </select>
             </div>
         </div>

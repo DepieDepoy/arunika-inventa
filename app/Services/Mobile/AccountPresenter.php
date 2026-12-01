@@ -27,6 +27,41 @@ class AccountPresenter
             'company' => $this->company($user),
             'permissions' => $this->permissions($user),
             'subscription' => $this->subscription($user),
+            'features' => $this->features($user),
+        ];
+    }
+
+    /**
+     * Fitur paket & pengaturan perusahaan yang memengaruhi menu aplikasi.
+     * Semua bawaan false; lihat docs/api/MOBILE_API.md bagian "Fitur Enterprise".
+     */
+    public function features(User $user): array
+    {
+        $companyId = (int) $user->company_id;
+        $has = fn (string $code) => \App\Support\PlanFeatures::has($companyId, $code);
+        $company = $user->company;
+
+        return [
+            // Kode fitur paket yang aktif (org_structure, approval_chain, maintenance_checklist, maintenance_confirmation).
+            'plan_features' => array_values(array_filter(
+                array_keys(\App\Support\PlanFeatures::CATALOG),
+                fn ($code) => $has($code)
+            )),
+            // Aset baru wajib lewat Permintaan Aset.
+            'asset_requires_approval' => (bool) $company?->requiresAssetApproval(),
+            'asset_direct_max_price' => $company?->asset_direct_max_price !== null ? (float) $company->asset_direct_max_price : null,
+            'disposal_requires_approval' => (bool) $company?->disposal_requires_approval,
+            'maintenance_checklist' => $has(\App\Support\PlanFeatures::MAINTENANCE_CHECKLIST),
+            // Pelapor diminta mengonfirmasi hasil perbaikan.
+            'maintenance_confirmation' => $has(\App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION)
+                && (bool) $company?->maintenance_requires_confirmation,
+            // Badge: jumlah yang menunggu user ini.
+            'pending_approvals' => \App\Models\ApprovalStep::query()
+                ->where('company_id', $companyId)->where('approver_id', $user->id)
+                ->where('status', \App\Models\ApprovalStep::PENDING)->count(),
+            'pending_confirmations' => $has(\App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION)
+                ? app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->pendingCountFor($user)
+                : 0,
         ];
     }
 

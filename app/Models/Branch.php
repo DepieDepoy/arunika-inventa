@@ -26,6 +26,10 @@ class Branch extends Model
         'phone',
         'pic_name',
         'is_head_office',
+        // Multi-PT: kantor induk PT, nama resmi PT, dan PT induk cabang ini.
+        'is_entity',
+        'legal_name',
+        'parent_id',
         // Cabang yang teknisinya menangani maintenance cabang ini (NULL = otomatis).
         'service_branch_id',
         'status',
@@ -33,6 +37,7 @@ class Branch extends Model
 
     protected $casts = [
         'is_head_office' => 'boolean',
+        'is_entity' => 'boolean',
         'status' => 'integer',
     ];
 
@@ -44,6 +49,51 @@ class Branch extends Model
     public function serviceBranch(): \Illuminate\Database\Eloquent\Relations\BelongsTo
     {
         return $this->belongsTo(Branch::class, 'service_branch_id')->withTrashed();
+    }
+
+    /** PT induk (kantor induk) cabang ini. */
+    public function parent(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(Branch::class, 'parent_id')->withTrashed();
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(Branch::class, 'parent_id');
+    }
+
+    /**
+     * PT tempat cabang ini berada: kantor induk PT terdekat ke atas, atau Kantor
+     * Pusat (holding). Dipakai untuk kop berita acara & halaman keluhan.
+     */
+    public function entity(): Branch
+    {
+        $node = $this;
+        $seen = [];
+
+        while ($node && !$node->is_entity && !$node->is_head_office && $node->parent_id && !isset($seen[$node->id])) {
+            $seen[$node->id] = true;
+            $node = $node->parent;
+        }
+
+        if ($node && ($node->is_entity || $node->is_head_office)) {
+            return $node;
+        }
+
+        // Cabang biasa tanpa PT induk = milik holding (Kantor Pusat).
+        return \App\Support\BranchAccess::headOffice((int) $this->company_id);
+    }
+
+    /** Nama PT untuk dokumen: nama resmi bila diisi; holding = nama perusahaan. */
+    public function entityName(): string
+    {
+        return self::nameOfEntity($this->entity());
+    }
+
+    public static function nameOfEntity(Branch $entity): string
+    {
+        return $entity->legal_name
+            ?: ($entity->is_head_office ? (string) \App\Models\Company::query()->whereKey($entity->company_id)->value('company_name') : $entity->branch_name);
     }
 
     public function assets(): HasMany

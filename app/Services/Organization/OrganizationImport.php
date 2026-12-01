@@ -369,7 +369,8 @@ class OrganizationImport
 
             $count = 0;
             foreach ($preview['rows'] as $row) {
-                $user = User::query()->where('company_id', $companyId)->find($row['user_id']);
+                // Multi-PT: admin PT hanya mengubah karyawan di cakupannya.
+                $user = \App\Support\BranchAccess::scopeUsers(User::query()->where('company_id', $companyId))->find($row['user_id']);
                 if (!$user) {
                     continue;
                 }

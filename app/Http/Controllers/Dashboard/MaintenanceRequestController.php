@@ -1400,6 +1400,9 @@ class MaintenanceRequestController extends Controller
             }
         );
 
+        // Konfirmasi pelapor (fitur Enterprise, bila diaktifkan perusahaan).
+        app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->open($maintenanceRequest, $user);
+
         $this->notifier->completed($maintenanceRequest, $user, $maintenance);
 
         /*

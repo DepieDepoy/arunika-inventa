@@ -39,6 +39,8 @@ class CompanyProfileController extends Controller
             'disposal_requires_approval' => ['nullable', 'boolean'],
             'asset_requires_approval' => ['nullable', 'boolean'],
             'asset_direct_max_price' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'maintenance_requires_confirmation' => ['nullable', 'boolean'],
+            'maintenance_confirm_days' => ['nullable', 'integer', 'min:1', 'max:30'],
         ], [
             'company_name.required' => __('Nama perusahaan wajib diisi.'),
             'logo.image' => __('Logo harus berupa gambar.'),
@@ -53,6 +55,11 @@ class CompanyProfileController extends Controller
         $company->disposal_requires_approval = $request->boolean('disposal_requires_approval');
         $company->asset_requires_approval = $request->boolean('asset_requires_approval');
         $company->asset_direct_max_price = $request->filled('asset_direct_max_price') ? (float) $request->input('asset_direct_max_price') : null;
+        // Konfirmasi pelapor hanya bisa diubah bila paket punya fiturnya (form tidak menampilkan isian ini).
+        if (\App\Support\PlanFeatures::has((int) $company->id, \App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION)) {
+            $company->maintenance_requires_confirmation = $request->boolean('maintenance_requires_confirmation');
+            $company->maintenance_confirm_days = (int) ($request->input('maintenance_confirm_days') ?: 3);
+        }
         $company->save();
 
         try {

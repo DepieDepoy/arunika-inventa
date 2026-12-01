@@ -54,7 +54,8 @@ class OrganizationController extends Controller
         $data['chainOn'] = PlanFeatures::has($companyId, PlanFeatures::APPROVAL_CHAIN);
         $data['templates'] = JobLevel::TEMPLATES;
 
-        $base = User::query()->where('company_id', $companyId);
+        // Multi-PT: admin PT hanya mengelola karyawan di cabang PT-nya (atasan tetap bisa lintas PT).
+        $base = \App\Support\BranchAccess::scopeUsers(User::query()->where('company_id', $companyId));
         $data['stats'] = [
             'users' => (clone $base)->count(),
             'no_level' => (clone $base)->whereNull('job_level_id')->count(),
@@ -67,7 +68,7 @@ class OrganizationController extends Controller
             $filter = (string) $request->query('filter', '');
             $data['q'] = $q;
             $data['filter'] = $filter;
-            $data['members'] = User::query()->where('company_id', $companyId)
+            $data['members'] = \App\Support\BranchAccess::scopeUsers(User::query()->where('company_id', $companyId))
                 ->with(['jobLevel:id,name,rank', 'department:id,name', 'superior:id,name', 'role:id,role_name'])
                 ->when($q !== '', function ($query) use ($q) {
                     $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $q) . '%';
@@ -317,7 +318,7 @@ class OrganizationController extends Controller
     public function updateMember(Request $request, int $user): RedirectResponse
     {
         $companyId = $this->companyId();
-        $member = User::query()->where('company_id', $companyId)->findOrFail($user);
+        $member = \App\Support\BranchAccess::scopeUsers(User::query()->where('company_id', $companyId))->findOrFail($user);
 
         $data = $request->validate([
             'job_title' => ['nullable', 'string', 'max:100'],

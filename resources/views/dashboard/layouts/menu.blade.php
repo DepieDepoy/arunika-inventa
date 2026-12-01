@@ -199,6 +199,32 @@
                 </li>
                 @endif
 
+                {{-- =================================================
+                     KELUHAN (QR) — fitur public_complaint
+                ================================================== --}}
+                @php
+                    $menuComplaintOn = (auth()->user()->hasPermission('complaint.view') || auth()->user()->hasPermission('complaint.manage'))
+                        && \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::PUBLIC_COMPLAINT);
+                    $menuNewComplaints = $menuComplaintOn
+                        ? \App\Support\BranchAccess::scopeBranches(\App\Models\Complaint::query()->where('company_id', auth()->user()->company_id)->where('status', 'new'))->count()
+                        : 0;
+                @endphp
+                @if($menuComplaintOn)
+                <li class="nav-item">
+                    <a class="nav-link {{ request()->routeIs('complaints.*') ? 'active' : '' }}"
+                       href="{{ route('complaints.index', $menuNewComplaints ? ['status' => 'new'] : []) }}">
+                        <i class="icon">
+                            <svg class="icon-20" width="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path opacity="0.4" d="M3 10.5V13.5C3 14.6 3.9 15.5 5 15.5H6L10.5 19V5L6 8.5H5C3.9 8.5 3 9.4 3 10.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+                                <path d="M14.5 8.5C15.7 9.3 16.5 10.6 16.5 12C16.5 13.4 15.7 14.7 14.5 15.5M17.5 5.5C19.6 7 21 9.4 21 12C21 14.6 19.6 17 17.5 18.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                            </svg>
+                        </i>
+                        <span class="item-name">{{ __('Keluhan (QR)') }}</span>
+                        @if($menuNewComplaints)<span class="badge rounded-pill bg-danger ms-auto">{{ $menuNewComplaints }}</span>@endif
+                    </a>
+                </li>
+                @endif
+
 
                 {{-- =================================================
                      LAPORAN
@@ -457,7 +483,7 @@
                 )
 
                     @php
-                        $assetActive = request()->routeIs('assets.*') || request()->routeIs('my-assets.*') || request()->routeIs('asset-audits.*') || request()->routeIs('asset-requests.*');
+                        $assetActive = request()->routeIs('assets.*') || request()->routeIs('my-assets.*') || request()->routeIs('asset-audits.*') || request()->routeIs('asset-requests.*') || request()->routeIs('maintenance.confirmations.*') || request()->routeIs('handovers.*');
                     @endphp
 
                     <li class="nav-item">
@@ -711,6 +737,43 @@
 
                                 </li>
 
+                            @endif
+
+                            {{-- BERITA ACARA SERAH TERIMA (fitur handover_document) --}}
+                            @php
+                                $menuBastOn = \App\Support\PlanFeatures::has((int) auth()->user()->company_id, \App\Support\PlanFeatures::HANDOVER_DOCUMENT);
+                                $menuBastPending = $menuBastOn ? app(\App\Services\Asset\HandoverService::class)->pendingCountFor(auth()->user()) : 0;
+                            @endphp
+                            @if($menuBastOn)
+                                <li class="nav-item">
+                                    <a class="nav-link {{ request()->routeIs('handovers.*') ? 'active' : '' }}" href="{{ route('handovers.index') }}">
+                                        <i class="icon">
+                                            <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>
+                                        </i>
+                                        <i class="sidenav-mini-icon">B</i>
+                                        <span class="item-name">{{ __('Berita Acara (BAST)') }}</span>
+                                        @if($menuBastPending)<span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $menuBastPending }}</span>@endif
+                                    </a>
+                                </li>
+                            @endif
+
+                            {{-- KONFIRMASI PEKERJAAN (pelapor mengecek hasil perbaikan) --}}
+                            @php
+                                $menuConfirmUser = auth()->user();
+                                $menuConfirmOn = \App\Support\PlanFeatures::has((int) $menuConfirmUser->company_id, \App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION);
+                                $menuConfirmPending = $menuConfirmOn ? app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->pendingCountFor($menuConfirmUser) : 0;
+                            @endphp
+                            @if($menuConfirmOn && ($menuConfirmPending || ($menuConfirmUser->hasPermission('asset.my') && $menuConfirmUser->company?->maintenance_requires_confirmation)))
+                                <li class="nav-item">
+                                    <a class="nav-link {{ request()->routeIs('maintenance.confirmations.*') ? 'active' : '' }}" href="{{ route('maintenance.confirmations.index') }}">
+                                        <i class="icon">
+                                            <svg class="icon-10" xmlns="http://www.w3.org/2000/svg" width="10" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="8" fill="currentColor"/></svg>
+                                        </i>
+                                        <i class="sidenav-mini-icon">K</i>
+                                        <span class="item-name">{{ __('Konfirmasi Pekerjaan') }}</span>
+                                        @if($menuConfirmPending)<span class="badge rounded-pill bg-warning text-dark ms-auto">{{ $menuConfirmPending }}</span>@endif
+                                    </a>
+                                </li>
                             @endif
                         </ul>
 
@@ -1230,11 +1293,9 @@
                 )
                     @php
                         $branchActive = request()->routeIs('branches.*') || request()->routeIs('branch-transfers.*');
-                        $restrictedBranch = \App\Support\BranchAccess::restrictedBranchId();
-                        $pendingIn = \App\Models\BranchTransfer::query()
+                        $pendingIn = \App\Support\BranchAccess::scopeBranches(\App\Models\BranchTransfer::query()
                             ->where('company_id', auth()->user()->company_id)
-                            ->where('status', 'sent')
-                            ->when($restrictedBranch, fn ($q) => $q->where('to_branch_id', $restrictedBranch))
+                            ->where('status', 'sent'), null, 'to_branch_id')
                             ->count();
                     @endphp
                     <li class="nav-item">

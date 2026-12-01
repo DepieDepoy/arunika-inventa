@@ -64,7 +64,7 @@ class BackofficePlanFeaturesTest extends TestCase
         $this->actingAs($this->staff, 'backoffice')->post(route('backoffice.plans.update'), $payload)->assertSessionHasNoErrors();
 
         $this->assertSame(['org_structure'], Plan::where('plan_code', 'PROFESSIONAL')->first()->features);
-        $this->assertEqualsCanonicalizing(['approval_chain', 'maintenance_checklist', 'org_structure'], Plan::where('plan_code', 'ENTERPRISE')->first()->features);
+        $this->assertEqualsCanonicalizing(['approval_chain', 'asset_group', 'handover_document', 'maintenance_checklist', 'maintenance_confirmation', 'multi_entity', 'org_structure', 'public_complaint'], Plan::where('plan_code', 'ENTERPRISE')->first()->features);
         $this->assertNull(Plan::where('plan_code', 'STARTER')->first()->features);
     }
 

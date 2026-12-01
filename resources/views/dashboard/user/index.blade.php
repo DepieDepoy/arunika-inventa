@@ -280,10 +280,8 @@
                         {{-- CABANG --}}
                         <div class="col-md-6 mb-3">
                             <label class="form-label">{{ __('Cabang') }}</label>
-                            <select name="branch_id" id="add_branch" class="form-select" required @disabled($branchRestricted)>
-                                @foreach($branches as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->label() }}</option>
-                                @endforeach
+                            <select name="branch_id" id="add_branch" class="form-select" required @disabled($branchRestricted) data-branch-tree>
+                                @include('dashboard.partials.branch-options', ['branches' => $branches, 'selected' => null])
                             </select>
                             <small class="text-muted">{{ __('User hanya melihat data cabangnya. Administrator (atau role dengan izin "All Branches") melihat semua cabang.') }}</small>
                         </div>
@@ -540,10 +538,8 @@
                         {{-- CABANG --}}
                         <div class="col-md-6 mb-3">
                             <label class="form-label">{{ __('Cabang') }}</label>
-                            <select name="branch_id" id="edit_branch" class="form-select" required @disabled($branchRestricted)>
-                                @foreach($branches as $branch)
-                                    <option value="{{ $branch->id }}">{{ $branch->label() }}</option>
-                                @endforeach
+                            <select name="branch_id" id="edit_branch" class="form-select" required @disabled($branchRestricted) data-branch-tree>
+                                @include('dashboard.partials.branch-options', ['branches' => $branches, 'selected' => null])
                             </select>
                         </div>
 
@@ -977,6 +973,7 @@ $(function () {
 
                     @unless($branchRestricted)
                         $('#edit_branch').val(response.branch_id ? String(response.branch_id) : '');
+                        window.BranchTree && BranchTree.sync(document.getElementById('edit_branch'));
                     @endunless
 
 

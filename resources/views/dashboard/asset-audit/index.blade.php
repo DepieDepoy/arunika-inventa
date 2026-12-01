@@ -126,11 +126,9 @@
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <label class="form-label">{{ __('Cabang') }}</label>
-                            <select name="branch_id" id="auBranch" class="form-select" {{ $restricted ? 'disabled' : '' }}>
+                            <select name="branch_id" id="auBranch" class="form-select" {{ $restricted ? 'disabled' : '' }} data-branch-tree>
                                 @if(!$restricted && $multiBranch)<option value="">{{ __('Semua cabang') }}</option>@endif
-                                @foreach($branches as $b)
-                                    <option value="{{ $b->id }}" @selected((string) $defaultBranch === (string) $b->id)>{{ $b->label() }}</option>
-                                @endforeach
+                                @include('dashboard.partials.branch-options', ['branches' => $branches, 'selected' => $defaultBranch])
                             </select>
                         </div>
                         <div class="col-md-6 mb-3">

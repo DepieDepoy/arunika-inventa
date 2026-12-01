@@ -94,6 +94,16 @@
                 </div>
 
                 <div class="row g-3">
+                    @if((int) $asset->quantity > 1)
+                        <div class="col-12">
+                            <label class="form-label" for="lcQuantity">{{ __('Jumlah unit yang dihapus') }}</label>
+                            <div class="input-group" style="max-width:280px">
+                                <input type="number" name="quantity" id="lcQuantity" class="form-control" min="1" max="{{ (int) $asset->quantity }}" step="1" value="{{ old('quantity', (int) $asset->quantity) }}">
+                                <span class="input-group-text">{{ __('dari :p1', ['p1' => $asset->quantityLabel()]) }}</span>
+                            </div>
+                            <div class="form-text">{{ __('Sebagian saja (mis. 2 lampu rusak): unit tersebut dipisah menjadi aset tersendiri lalu dihapuskan; sisanya tetap aktif dengan nilai proporsional.') }}</div>
+                        </div>
+                    @endif
                     <div class="col-sm-6">
                         <label class="form-label" for="lcDisposalDate">{{ __('Tanggal penghapusan') }} <span class="text-danger">*</span></label>
                         <input type="date" name="disposal_date" id="lcDisposalDate" class="form-control" required

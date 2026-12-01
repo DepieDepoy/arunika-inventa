@@ -186,6 +186,7 @@
     <!-- Library Bundle Script -->
     <script src="{{ asset('assets/js/core/libs.min.js') }}"></script>
     <script src="{{ asset('assets/js/money-input.js') }}?v=1"></script>
+    <script src="{{ asset('assets/js/branch-tree.js') }}?v=1"></script>
     <script src="{{ asset('assets/js/dataTables.min.js') }}"></script>
     <!-- External Library Bundle Script -->
     <script src="{{ asset('assets/js/core/external.min.js') }}"></script>

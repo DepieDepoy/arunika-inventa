@@ -56,12 +56,12 @@ class AssetAuditService
      */
     public function visibleQuery(User $user): Builder
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
+        $ids = BranchAccess::restrictedBranchIds($user);
 
         return AssetAudit::query()
             ->where('company_id', $user->company_id)
-            ->when($restricted, fn ($q) => $q->where(fn ($w) => $w
-                ->where('branch_id', $restricted)
+            ->when($ids !== null, fn ($q) => $q->where(fn ($w) => $w
+                ->whereIn('branch_id', $ids)
                 ->orWhereHas('assignees', fn ($a) => $a->where('user_id', $user->id))));
     }
 
@@ -174,7 +174,7 @@ class AssetAuditService
     public function create(User $user, string $title, mixed $branchId = null, mixed $locationId = null, ?string $notes = null, array $assignees = []): AssetAudit
     {
         $companyId = (int) $user->company_id;
-        $restricted = BranchAccess::restrictedBranchId($user);
+        $restricted = BranchAccess::fixedBranchId($user);
         $branchId = $restricted ?? ($branchId ? (int) $branchId : null);
 
         if ($branchId && !BranchAccess::find($companyId, $branchId, $user)) {

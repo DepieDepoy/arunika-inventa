@@ -8,6 +8,9 @@
     $canCreate = $user->hasPermission('branch.create') && !$restrictedBranchId;
     $canEdit = $user->hasPermission('branch.edit');
     $canDelete = $user->hasPermission('branch.delete') && !$restrictedBranchId;
+    // Struktur PT hanya disusun Administrator Kantor Pusat (holding).
+    $canEntity = $multiEntity && !$restrictedBranchId;
+    $entityOptions = $branches->filter(fn ($x) => $x->is_head_office || $x->is_entity);
     $pct = $limit['unlimited'] || $limit['max'] < 1 ? null : min(100, (int) round($limit['used'] / $limit['max'] * 100));
 @endphp
 <style>
@@ -89,8 +92,19 @@
                         @foreach($branches as $b)
                             <tr>
                                 <td>
-                                    <div class="fw-bold text-dark">{{ $b->branch_name }}</div>
-                                    @if($b->is_head_office)<span class="br-chip ho"><i class="bi bi-star-fill"></i> {{ __('Kantor Pusat') }}</span>@endif
+                                    <div style="padding-left: {{ $multiEntity ? (int) ($b->tree_depth ?? 0) * 22 : 0 }}px">
+                                        <div class="fw-bold text-dark">
+                                            @if($multiEntity && ($b->tree_depth ?? 0) > 0)<span class="text-muted me-1">└</span>@endif{{ $b->branch_name }}
+                                        </div>
+                                        @if($b->is_head_office)
+                                            <span class="br-chip ho"><i class="bi bi-star-fill"></i> {{ $multiEntity ? __('Holding · Kantor Pusat') : __('Kantor Pusat') }}</span>
+                                        @elseif($multiEntity && $b->is_entity)
+                                            <span class="br-chip ho" style="background:#fff4e5;color:#b45309"><i class="bi bi-buildings"></i> {{ __('Anak perusahaan') }}</span>
+                                            @if($b->legal_name && $b->legal_name !== $b->branch_name)<small class="d-block text-muted">{{ $b->legal_name }}</small>@endif
+                                        @elseif($multiEntity)
+                                            <small class="d-block text-muted"><i class="bi bi-diagram-2"></i> {{ __('Cabang :p1', ['p1' => $b->entity_name ?? $b->entityName()]) }}</small>
+                                        @endif
+                                    </div>
                                 </td>
                                 <td>{{ $b->branch_code }}</td>
                                 <td class="text-muted" style="max-width:260px">{{ $b->address ?: '—' }}</td>
@@ -123,7 +137,7 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="d-flex justify-content-center gap-1">
-                                        @if($canEdit && (!$restrictedBranchId || $restrictedBranchId == $b->id))
+                                        @if($canEdit && ($scopeIds === null || in_array((int) $b->id, $scopeIds, true)))
                                             <a href="javascript:void(0)" class="btn-action btn-edit" data-id="{{ $b->id }}" title="{{ __('Edit') }}"><i class="fa-solid fa-pen-to-square"></i></a>
                                         @endif
                                         @if($canDelete && !$b->is_head_office)
@@ -156,7 +170,7 @@
                 <div class="modal-body">
                     <div class="row">
                         <div class="col-md-6 mb-3">
-                            <label class="form-label">{{ __('Nama cabang') }} <span class="text-danger">*</span></label>
+                            <label class="form-label"><span id="f_name_label">{{ __('Nama cabang') }}</span> <span class="text-danger">*</span></label>
                             <input type="text" name="branch_name" id="f_branch_name" class="form-control" maxlength="150" required placeholder="{{ __('Contoh: Cabang Surabaya') }}">
                         </div>
                         <div class="col-md-6 mb-3">
@@ -188,6 +202,41 @@
                             <label class="form-label">{{ __('Alamat') }}</label>
                             <textarea name="address" id="f_address" class="form-control" rows="3"></textarea>
                         </div>
+                        @if($canEntity)
+                            <div class="col-12 mb-1">
+                                <div class="p-3 rounded-3" style="background:var(--bs-tertiary-bg, #f4f7fb)">
+                                    <div class="small text-muted mb-2" id="f_holding_note" style="display:none">{{ __('Kantor Pusat adalah holding (puncak grup). Isi nama resmi bila berbeda dari nama perusahaan.') }}</div>
+                                    <div class="f-entity-row">
+                                        <label class="form-label fw-bold mb-1">{{ __('Jenis') }}</label>
+                                        <div class="d-flex flex-wrap gap-3">
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="is_entity" value="0" id="f_kind_branch" checked>
+                                                <label class="form-check-label" for="f_kind_branch"><b>{{ __('Cabang') }}</b> <span class="text-muted small">{{ __('kantor / lokasi milik holding atau anak perusahaan') }}</span></label>
+                                            </div>
+                                            <div class="form-check">
+                                                <input class="form-check-input" type="radio" name="is_entity" value="1" id="f_kind_entity">
+                                                <label class="form-check-label" for="f_kind_entity"><b>{{ __('Anak perusahaan (PT)') }}</b> <span class="text-muted small">{{ __('kantor pusat PT tersebut') }}</span></label>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div class="row g-2 mt-1">
+                                        <div class="col-md-6 f-entity-row">
+                                            <label class="form-label small mb-1" for="f_parent_id" id="f_parent_label">{{ __('Milik') }}</label>
+                                            <select name="parent_id" id="f_parent_id" class="form-select form-select-sm">
+                                                @foreach($entityOptions as $opt)
+                                                    <option value="{{ $opt->is_head_office ? '' : $opt->id }}">{{ $opt->is_head_office ? __(':p1 (holding)', ['p1' => \App\Models\Branch::nameOfEntity($opt)]) : \App\Models\Branch::nameOfEntity($opt) }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="col-md-6 f-legal-row">
+                                            <label class="form-label small mb-1" for="f_legal_name">{{ __('Nama resmi PT (opsional)') }}</label>
+                                            <input type="text" name="legal_name" id="f_legal_name" class="form-control form-control-sm" maxlength="200" placeholder="{{ __('Contoh: PT Boga Rasa Nusantara') }}">
+                                            <small class="text-muted">{{ __('Untuk kop berita acara & halaman keluhan. Kosong = memakai nama di atas.') }}</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -230,11 +279,32 @@
         Swal.fire({ icon: 'error', title: @json(__('Gagal')), html: msg || 'Terjadi kesalahan.' });
     }
 
+    // Multi-PT: tampilan form mengikuti jenis (Cabang / Anak perusahaan).
+    const txt = {
+        branchName: @json(__('Nama cabang')), entityName: @json(__('Nama PT')),
+        branchPh: @json(__('Contoh: Cabang Surabaya')), entityPh: @json(__('Contoh: PT B')),
+        owner: @json(__('Milik (holding / anak perusahaan)')), under: @json(__('Di bawah')),
+    };
+    function applyKind(isHolding) {
+        if (!$('#f_kind_entity').length) return;
+        const entity = $('#f_kind_entity').is(':checked');
+        $('#f_name_label').text(entity ? txt.entityName : txt.branchName);
+        $('#f_branch_name').attr('placeholder', entity ? txt.entityPh : txt.branchPh);
+        $('#f_parent_label').text(entity ? txt.under : txt.owner);
+        $('.f-legal-row').toggle(entity || !!isHolding);
+    }
+    $(document).on('change', 'input[name="is_entity"]', () => applyKind(false));
+
     $('#btnAddBranch').on('click', function () {
         $('#formBranch')[0].reset();
         $('#branch_id').val('');
         $('#f_status').prop('disabled', false);
         $('#f_service_branch_id option').prop('disabled', false);
+        $('#f_parent_id option').prop('disabled', false);
+        $('.f-entity-row').show();
+        $('#f_holding_note').hide();
+        $('#f_kind_branch').prop('checked', true);
+        applyKind();
         $('#branchModalTitle').text('Tambah Cabang');
         new bootstrap.Modal(modalEl).show();
     });
@@ -249,6 +319,14 @@
             $('#f_status').val(String(b.status)).prop('disabled', !!b.is_head_office);
             $('#f_service_branch_id').val(b.service_branch_id ? String(b.service_branch_id) : '');
             $('#f_service_branch_id option').prop('disabled', false).filter('[value="' + b.id + '"]').prop('disabled', true);
+            $('#f_kind_entity').prop('checked', !!b.is_entity);
+            $('#f_kind_branch').prop('checked', !b.is_entity);
+            $('#f_legal_name').val(b.legal_name || '');
+            $('#f_parent_id').val(b.parent_id ? String(b.parent_id) : '');
+            $('#f_parent_id option').prop('disabled', false).filter('[value="' + b.id + '"]').prop('disabled', true);
+            $('.f-entity-row').toggle(!b.is_head_office);
+            $('#f_holding_note').toggle(!!b.is_head_office);
+            applyKind(!!b.is_head_office);
             $('#branchModalTitle').text('Edit Cabang');
             new bootstrap.Modal(modalEl).show();
         }).fail(showErrors);
@@ -259,6 +337,8 @@
         const id = $('#branch_id').val();
         const data = $(this).serializeArray();
         if ($('#f_status').prop('disabled')) data.push({ name: 'status', value: '1' });
+        // Cabang biasa tidak punya nama resmi sendiri (ikut PT induknya).
+        if ($('#f_kind_branch').is(':checked')) data.forEach(d => { if (d.name === 'legal_name') d.value = ''; });
         $.ajax({
             url: id ? urls.base + '/' + id : urls.store,
             type: 'POST',

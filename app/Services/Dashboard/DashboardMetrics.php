@@ -190,8 +190,8 @@ class DashboardMetrics
             $quota = $this->subscriptions->quota($companyId);
             $quotaUsage = $this->subscriptions->usage($companyId);
 
-            $recentActivity = AuditLog::query()
-                ->where('company_id', $companyId)
+            $recentActivity = \App\Support\BranchAccess::scopeAuditLogs(AuditLog::query()
+                ->where('company_id', $companyId), $user)
                 ->latest('id')
                 ->limit(7)
                 ->get(['id', 'user_name', 'event', 'module', 'description', 'created_at']);

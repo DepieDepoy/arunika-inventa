@@ -30,7 +30,7 @@ class AssetDisposalRequest extends Model
     ];
 
     protected $fillable = [
-        'company_id', 'asset_id', 'request_no', 'disposal_type', 'disposal_date', 'proceeds', 'book_value',
+        'company_id', 'asset_id', 'request_no', 'disposal_type', 'quantity', 'disposal_date', 'proceeds', 'book_value',
         'notes', 'document_path', 'document_name', 'status', 'requested_by', 'decided_by', 'decided_at',
         'decision_note', 'asset_disposal_id',
     ];

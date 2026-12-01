@@ -50,6 +50,7 @@ class DefaultRoles
                     'maintenance.create',
                     'maintenance.edit',
                     'maintenance.history',
+                    'complaint.view',
                 ],
             ],
             self::EMPLOYEE => [

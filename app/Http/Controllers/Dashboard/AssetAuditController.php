@@ -43,7 +43,7 @@ class AssetAuditController extends Controller
         return view('dashboard.asset-audit.index', [
             'audits' => $audits,
             'branches' => BranchAccess::options($companyId, $user),
-            'restricted' => BranchAccess::restrictedBranchId($user),
+            'restricted' => BranchAccess::fixedBranchId($user),
             'multiBranch' => BranchAccess::hasMultiple($companyId),
             'locations' => $this->locationOptions($user),
             'candidates' => $user->hasPermission('asset_audit.create') ? $this->audits->assigneeCandidates($user) : collect(),
@@ -282,12 +282,10 @@ class AssetAuditController extends Controller
      */
     protected function locationOptions($user): array
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
-
         return Location::query()
             ->where('company_id', $user->company_id)
             ->where('status', 1)
-            ->when($restricted, fn ($q) => $q->where('branch_id', $restricted))
+            ->tap(fn ($q) => BranchAccess::scopeBranches($q, $user))
             ->orderBy('name')
             ->get(['id', 'name', 'branch_id'])
             ->groupBy('branch_id')

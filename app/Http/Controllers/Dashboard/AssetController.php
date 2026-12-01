@@ -80,7 +80,7 @@ class AssetController extends Controller
             ->first());
 
         // Filter cabang hanya untuk user kantor pusat & perusahaan multi-cabang.
-        $branches = \App\Support\BranchAccess::hasMultiple((int) $companyId) && !\App\Support\BranchAccess::isRestricted()
+        $branches = \App\Support\BranchAccess::hasMultiple((int) $companyId) && !\App\Support\BranchAccess::fixedBranchId()
             ? \App\Support\BranchAccess::options((int) $companyId, null, false)
             : collect();
 
@@ -377,7 +377,8 @@ class AssetController extends Controller
                 $category = trim(($asset->category->category_name ?? '') . ($asset->subCategory ? ' › ' . $asset->subCategory->sub_category_name : ''));
                 $meta = trim(implode(' · ', array_filter([$category, trim($asset->brand . ' ' . $asset->model)])));
 
-                return '<div class="al-name">' . e($asset->asset_name) . '</div>'
+                return '<div class="al-name">' . e($asset->asset_name)
+                    . ($asset->quantityLabel() ? ' <span class="al-chip al-chip-blue">× ' . e($asset->quantityLabel()) . '</span>' : '') . '</div>'
                     . ($meta !== '' ? '<div class="al-meta">' . e($meta) . '</div>' : '');
             })
             ->addColumn('responsible_name', function ($asset) use ($palette) {
@@ -1351,6 +1352,12 @@ class AssetController extends Controller
 
                 'purchase_price' =>
                     $request->purchase_price,
+
+                // Aset kelompok (fitur asset_group): jumlah unit & satuan.
+                'quantity' => \App\Support\PlanFeatures::has((int) $companyId, \App\Support\PlanFeatures::ASSET_GROUP)
+                    ? min(100000, max(1, (int) $request->input('quantity', 1))) : 1,
+                'unit' => \App\Support\PlanFeatures::has((int) $companyId, \App\Support\PlanFeatures::ASSET_GROUP) && filled($request->input('unit'))
+                    ? mb_substr(trim((string) $request->input('unit')), 0, 20) : null,
 
                 'purchase_invoice' =>
                     $request->purchase_invoice,
@@ -2678,6 +2685,14 @@ public function update(Request $request)
 
             'status' => $request->status,
         ]);
+
+        // Aset kelompok: jumlah unit hanya diubah bila fitur aktif & form mengirimnya.
+        if (\App\Support\PlanFeatures::has((int) $asset->company_id, \App\Support\PlanFeatures::ASSET_GROUP) && $request->has('quantity')) {
+            $asset->update([
+                'quantity' => min(100000, max(1, (int) $request->input('quantity', 1))),
+                'unit' => filled($request->input('unit')) ? mb_substr(trim((string) $request->input('unit')), 0, 20) : null,
+            ]);
+        }
 
         // Form edit belum memuat field garansi: hanya ubah bila dikirim,
         // agar garansi hasil import / aplikasi mobile tidak terhapus jadi kosong.

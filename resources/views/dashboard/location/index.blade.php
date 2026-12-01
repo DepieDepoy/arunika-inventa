@@ -43,9 +43,19 @@
                     <form method="GET">
                         <select name="branch_id" class="form-select" onchange="this.form.submit()">
                             <option value="">{{ __('Semua cabang') }}</option>
-                            @foreach($branches as $b)
-                                <option value="{{ $b->id }}" @selected($branchId == $b->id)>{{ $b->label() }}</option>
-                            @endforeach
+                            @if($branches->first()?->entity_name !== null)
+                                @foreach($branches->groupBy('entity_name') as $entityName => $items)
+                                    <optgroup label="{{ $entityName }}">
+                                        @foreach($items as $b)
+                                            <option value="{{ $b->id }}" @selected($branchId == $b->id)>{{ $b->label() }}</option>
+                                        @endforeach
+                                    </optgroup>
+                                @endforeach
+                            @else
+                                @foreach($branches as $b)
+                                    <option value="{{ $b->id }}" @selected($branchId == $b->id)>{{ $b->label() }}</option>
+                                @endforeach
+                            @endif
                         </select>
                     </form>
                 @endif
@@ -117,10 +127,11 @@
                 </div>
                 <div class="modal-body">
                     <div class="mb-3">
-                        <label class="form-label">{{ __('Cabang') }}</label>
-                        <select name="branch_id" id="l_branch" class="form-select" @disabled($restricted)>
+                        <label class="form-label">{{ $branches->first()?->entity_name !== null ? __('PT & cabang') : __('Cabang') }}</label>
+                        <select name="branch_id" id="l_branch" class="form-select" @disabled($restricted) data-branch-tree>
                             @foreach($branches as $b)
-                                <option value="{{ $b->id }}" @selected(($branchId ?? $restricted) == $b->id)>{{ $b->label() }}</option>
+                                <option value="{{ $b->id }}" @selected(($branchId ?? $restricted) == $b->id)
+                                    @if($b->entity_id) data-entity="{{ $b->entity_id }}" data-entity-name="{{ $b->entity_name }}" @endif>{{ $b->label() }}</option>
                             @endforeach
                         </select>
                     </div>
@@ -162,6 +173,7 @@
         $('#formLocation')[0].reset();
         $('#l_id').val('');
         $('#l_branch').prop('disabled', {{ $restricted ? 'true' : 'false' }});
+        window.BranchTree && BranchTree.sync(document.getElementById('l_branch'));
         $('#lTitle').text('Tambah Lokasi');
         new bootstrap.Modal(modalEl).show();
     });
@@ -173,6 +185,7 @@
         $('#l_description').val(d.description);
         $('#l_status').val(String(d.status));
         $('#l_branch').val(String(d.branch)).prop('disabled', true);
+        window.BranchTree && BranchTree.sync(document.getElementById('l_branch'));
         $('#lTitle').text('Edit Lokasi');
         new bootstrap.Modal(modalEl).show();
     });

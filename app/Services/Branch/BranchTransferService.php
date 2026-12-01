@@ -33,11 +33,11 @@ class BranchTransferService
      */
     public function visibleQuery(User $user): Builder
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
+        $ids = BranchAccess::restrictedBranchIds($user);
 
         return BranchTransfer::query()
             ->where('company_id', $user->company_id)
-            ->when($restricted, fn ($q) => $q->where(fn ($w) => $w->where('from_branch_id', $restricted)->orWhere('to_branch_id', $restricted)));
+            ->when($ids !== null, fn ($q) => $q->where(fn ($w) => $w->whereIn('from_branch_id', $ids)->orWhereIn('to_branch_id', $ids)));
     }
 
     public function find(User $user, int $id): BranchTransfer
@@ -71,20 +71,16 @@ class BranchTransferService
 
     public function canReceive(User $user, BranchTransfer $transfer): bool
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
-
         return $transfer->isPending()
             && $user->hasPermission('branch.receive')
-            && ($restricted === null || $restricted === (int) $transfer->to_branch_id);
+            && BranchAccess::canAccessBranch((int) $transfer->to_branch_id, $user);
     }
 
     public function canCancel(User $user, BranchTransfer $transfer): bool
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
-
         return $transfer->isPending()
             && $user->hasPermission('branch.transfer')
-            && ($restricted === null || $restricted === (int) $transfer->from_branch_id);
+            && BranchAccess::canAccessBranch((int) $transfer->from_branch_id, $user);
     }
 
     /**
@@ -165,6 +161,9 @@ class BranchTransferService
         $newLocation = trim((string) $location);
         $transfer->load(['fromBranch', 'toBranch', 'items']);
 
+        \App\Services\Asset\HandoverService::$suspended = true;
+
+        try {
         $moved = DB::transaction(function () use ($transfer, $user, $newLocation, $notes) {
             $moved = 0;
 
@@ -220,6 +219,11 @@ class BranchTransferService
 
             return $moved;
         });
+        } finally {
+            \App\Services\Asset\HandoverService::$suspended = false;
+        }
+
+        app(\App\Services\Asset\HandoverService::class)->fromBranchTransfer($transfer->fresh(), $user);
 
         $this->notifier->received($transfer->fresh());
 

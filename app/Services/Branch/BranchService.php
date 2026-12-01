@@ -69,7 +69,7 @@ class BranchService
             'is_head_office' => false,
             'service_branch_id' => $this->serviceBranch($companyId, $data['service_branch_id'] ?? null),
             'status' => (int) ($data['status'] ?? 1),
-        ]);
+        ] + $this->entityFields($user, $data));
     }
 
     public function update(User $user, Branch $branch, array $data): Branch
@@ -90,7 +90,7 @@ class BranchService
             'pic_name' => $data['pic_name'] ?? null,
             'service_branch_id' => $this->serviceBranch((int) $branch->company_id, $data['service_branch_id'] ?? null, $branch->id),
             'status' => $status,
-        ]);
+        ] + $this->entityFields($user, $data, $branch));
 
         return $branch;
     }
@@ -143,6 +143,56 @@ class BranchService
         $this->authorize($user, $branch);
 
         return $branch;
+    }
+
+    /**
+     * Multi-PT (fitur `multi_entity`): kantor induk PT, nama resmi PT, PT induk.
+     * Hanya Administrator Kantor Pusat (holding) yang menyusun struktur PT; selain itu
+     * nilai lama dipertahankan (array kosong = kolom tidak diubah).
+     */
+    protected function entityFields(User $user, array $data, ?Branch $branch = null): array
+    {
+        $companyId = (int) $user->company_id;
+
+        if (
+            BranchAccess::isRestricted($user)
+            || !\App\Support\PlanFeatures::has($companyId, \App\Support\PlanFeatures::MULTI_ENTITY)
+            || !array_key_exists('parent_id', $data) && !array_key_exists('is_entity', $data) && !array_key_exists('legal_name', $data)
+        ) {
+            return [];
+        }
+
+        $legal = trim((string) ($data['legal_name'] ?? ''));
+        $fields = ['legal_name' => $legal !== '' ? mb_substr($legal, 0, 200) : null];
+
+        // Kantor Pusat = holding (puncak); hanya nama resminya yang bisa diatur.
+        if ($branch?->is_head_office) {
+            return $fields;
+        }
+
+        $fields['is_entity'] = filter_var($data['is_entity'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        $parentId = (int) ($data['parent_id'] ?? 0) ?: null;
+        if ($parentId !== null) {
+            $parent = Branch::query()->where('company_id', $companyId)->find($parentId);
+
+            if (!$parent || (!$parent->is_entity && !$parent->is_head_office)) {
+                throw new ActionFailed('PT induk harus kantor induk PT atau Kantor Pusat.');
+            }
+            if ($branch && in_array($parentId, BranchAccess::descendantIds($companyId, (int) $branch->id), true)) {
+                throw new ActionFailed('PT induk tidak boleh cabang ini sendiri atau cabang di bawahnya.');
+            }
+            if ($parent->is_head_office) {
+                $parentId = null; // langsung di bawah holding
+            }
+        }
+        $fields['parent_id'] = $parentId;
+
+        if (!$fields['is_entity'] && $branch?->is_entity && Branch::query()->where('parent_id', $branch->id)->exists()) {
+            throw new ActionFailed('Masih ada cabang di bawah PT ini. Pindahkan cabangnya ke PT lain dulu sebelum menghapus tanda kantor induk PT.');
+        }
+
+        return $fields;
     }
 
     protected function authorize(User $user, Branch $branch): void

@@ -129,23 +129,30 @@ class AssetLifecycleService
      */
     public function dispose(Asset $asset, array $data, ?UploadedFile $document, User $by, array $options = []): AssetDisposal
     {
-        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes] = $this->validatedDisposal($asset, $data);
+        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes, 'quantity' => $quantity] = $this->validatedDisposal($asset, $data);
 
-        $value = $this->valuation($asset, $date, $proceeds);
         $storedByRequest = array_key_exists('stored_document', $options);
         [$documentPath, $documentName] = $storedByRequest ? $options['stored_document'] : $this->storeDocument($asset, $document);
         $createdBy = array_key_exists('created_by', $options) ? ($options['created_by'] ?? $by->id) : $by->id;
         $approvedBy = $options['approved_by'] ?? null;
 
         try {
-            return DB::transaction(function () use ($asset, $type, $date, $notes, $value, $documentPath, $documentName, $by, $createdBy, $approvedBy) {
-                $asset = Asset::query()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
+            return DB::transaction(function () use ($asset, $type, $date, $notes, $proceeds, $quantity, $documentPath, $documentName, $by, $createdBy, $approvedBy) {
+                $asset = Asset::query()->withoutGlobalScopes()->whereKey($asset->id)->lockForUpdate()->firstOrFail();
                 $this->ensureNotDisposed($asset);
+
+                // Aset kelompok, sebagian unit: hapuskan pecahannya, aset asal tetap aktif.
+                if ($quantity < (int) $asset->quantity) {
+                    $asset = $this->splitUnits($asset, $quantity);
+                }
+
+                $value = $this->valuation($asset, $date, $proceeds);
 
                 $disposal = AssetDisposal::create([
                     'company_id' => $asset->company_id,
                     'asset_id' => $asset->id,
                     'disposal_type' => $type,
+                    'quantity' => (int) $asset->quantity,
                     'disposal_date' => $date,
                     'purchase_price' => $value['purchase_price'],
                     'book_value' => $value['book_value'],
@@ -219,7 +226,54 @@ class AssetLifecycleService
             throw ValidationException::withMessages(['notes' => 'Jelaskan alasan penghapusan pada catatan.']);
         }
 
-        return ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes];
+        // Aset kelompok: jumlah unit yang dihapus (bawaan semua unit).
+        $total = max(1, (int) ($asset->quantity ?? 1));
+        $quantity = isset($data['quantity']) && $data['quantity'] !== '' && $data['quantity'] !== null ? (int) $data['quantity'] : $total;
+
+        if ($quantity < 1 || $quantity > $total) {
+            throw ValidationException::withMessages(['quantity' => 'Jumlah unit yang dihapus harus antara 1 dan ' . $total . '.']);
+        }
+
+        return ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes, 'quantity' => $quantity];
+    }
+
+    /**
+     * Penghapusan sebagian aset kelompok: pisahkan $quantity unit menjadi aset baru
+     * (kode asal + "-H1", "-H2", ...) dengan nilai proporsional. Aset asal berkurang
+     * jumlah & nilainya. Panggil di dalam transaksi dengan aset yang sudah dikunci.
+     */
+    protected function splitUnits(Asset $asset, int $quantity): Asset
+    {
+        $total = max(1, (int) $asset->quantity);
+        $ratio = $quantity / $total;
+        $price = $asset->purchase_price !== null ? round((float) $asset->purchase_price * $ratio, 2) : null;
+        $residual = round((float) ($asset->residual_value ?? 0) * $ratio, 2);
+
+        $n = 1;
+        do {
+            $code = $asset->asset_code . '-H' . $n++;
+        } while (Asset::query()->withoutGlobalScopes()->withTrashed()->where('company_id', $asset->company_id)->where('asset_code', $code)->exists());
+
+        $part = $asset->replicate(['qr_token', 'qr_generated_at', 'disposed_at']);
+        $part->fill([
+            'asset_code' => $code,
+            'quantity' => $quantity,
+            'purchase_price' => $price,
+            'residual_value' => $residual,
+            'split_from_id' => $asset->id,
+            'responsible_user_id' => null,
+            'qr_token' => \Illuminate\Support\Str::random(40),
+            'entry_note' => trim('Dipisah dari ' . $asset->asset_code . ' untuk penghapusan ' . $quantity . ' unit.'),
+        ]);
+        $part->save();
+
+        $asset->update([
+            'quantity' => $total - $quantity,
+            'purchase_price' => $asset->purchase_price !== null ? round((float) $asset->purchase_price - (float) $price, 2) : null,
+            'residual_value' => round((float) ($asset->residual_value ?? 0) - $residual, 2),
+        ]);
+
+        return $part;
     }
 
     /*
@@ -233,13 +287,17 @@ class AssetLifecycleService
      */
     public function requestDisposal(Asset $asset, array $data, ?UploadedFile $document, User $by): AssetDisposalRequest
     {
-        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes] = $this->validatedDisposal($asset, $data);
+        ['type' => $type, 'date' => $date, 'proceeds' => $proceeds, 'notes' => $notes, 'quantity' => $quantity] = $this->validatedDisposal($asset, $data);
 
         if (AssetDisposalRequest::query()->withoutGlobalScopes()->where('asset_id', $asset->id)->pending()->exists()) {
             throw ValidationException::withMessages(['asset' => 'Aset ini sudah punya pengajuan penghapusan yang menunggu persetujuan.']);
         }
 
         $value = $this->valuation($asset, $date, $proceeds);
+        // Aset kelompok, sebagian unit: nilai buku proporsional.
+        if ($quantity < (int) $asset->quantity && $value['book_value'] !== null) {
+            $value['book_value'] = round((float) $value['book_value'] * $quantity / max(1, (int) $asset->quantity), 2);
+        }
         [$documentPath, $documentName] = $this->storeDocument($asset, $document);
 
         // Approval berjenjang (fitur paket): penyetuju ditentukan dari rantai atasan pengaju.
@@ -250,7 +308,7 @@ class AssetLifecycleService
             : [];
 
         try {
-            $request = DB::transaction(function () use ($asset, $type, $date, $proceeds, $notes, $value, $documentPath, $documentName, $by, $resolved) {
+            $request = DB::transaction(function () use ($asset, $type, $date, $proceeds, $notes, $value, $documentPath, $documentName, $by, $resolved, $quantity) {
                 // Kunci baris perusahaan agar nomor pengajuan tidak dobel.
                 DB::table('companies')->where('id', $asset->company_id)->lockForUpdate()->value('id');
 
@@ -259,6 +317,7 @@ class AssetLifecycleService
                     'asset_id' => $asset->id,
                     'request_no' => $this->nextRequestNo((int) $asset->company_id),
                     'disposal_type' => $type,
+                    'quantity' => $quantity < (int) $asset->quantity ? $quantity : null,
                     'disposal_date' => $date,
                     'proceeds' => $proceeds,
                     'book_value' => $value['book_value'],
@@ -319,6 +378,7 @@ class AssetLifecycleService
                 'disposal_date' => $request->disposal_date->toDateString(),
                 'proceeds' => (float) $request->proceeds,
                 'notes' => $request->notes,
+                'quantity' => $request->quantity,
             ], null, $approver, [
                 'stored_document' => [$request->document_path, $request->document_name],
                 'created_by' => $request->requested_by,

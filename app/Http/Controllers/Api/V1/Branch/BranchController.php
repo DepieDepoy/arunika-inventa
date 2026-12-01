@@ -49,7 +49,7 @@ class BranchController extends ApiController
             'branches' => $rows->map(fn (Branch $b) => $this->present($b, $restricted))->values(),
             'quota' => $this->branches->quota(),
             // null = user kantor pusat (melihat semua cabang).
-            'my_branch_id' => $restricted,
+            'my_branch_id' => BranchAccess::fixedBranchId($user),
             'multi_branch' => $rows->count() > 1,
         ]);
     }
@@ -102,6 +102,10 @@ class BranchController extends ApiController
             'pic_name' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'in:0,1'],
             'service_branch_id' => ['nullable', 'integer'],
+            // Multi-PT (Enterprise).
+            'is_entity' => ['nullable', 'boolean'],
+            'legal_name' => ['nullable', 'string', 'max:200'],
+            'parent_id' => ['nullable', 'integer'],
         ], [
             'branch_name.required' => 'Nama cabang wajib diisi.',
         ]);
@@ -114,6 +118,10 @@ class BranchController extends ApiController
             'code' => $b->branch_code,
             'name' => $b->branch_name,
             'is_head_office' => (bool) $b->is_head_office,
+            // Multi-PT: kantor induk PT & PT induk cabang ini.
+            'is_entity' => (bool) $b->is_entity,
+            'parent_id' => $b->parent_id ? (int) $b->parent_id : null,
+            'entity_name' => $b->entityName(),
         ] : null;
     }
 

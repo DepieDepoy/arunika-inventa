@@ -35,6 +35,12 @@ class UserImport implements ToCollection, WithHeadingRow, WithChunkReading
 
     protected ?int $forcedBranchId = null;
 
+    /** Multi-PT: cabang yang boleh diisi admin PT (NULL = semua). */
+    protected ?array $allowedBranchIds = null;
+
+    /** Cabang bawaan pengimpor admin PT (kantor induk PT-nya). */
+    protected ?int $defaultBranchId = null;
+
     /** Cabang default bila kolom Cabang kosong. */
     protected int $headOfficeId = 0;
 
@@ -59,7 +65,9 @@ class UserImport implements ToCollection, WithHeadingRow, WithChunkReading
          * Pengimpor yang terikat cabang selalu mengimpor ke cabangnya sendiri.
          */
         $importer = $history->user_id ? User::query()->find($history->user_id) : null;
-        $this->forcedBranchId = \App\Support\BranchAccess::restrictedBranchId($importer);
+        $this->forcedBranchId = $importer ? \App\Support\BranchAccess::fixedBranchId($importer) : null;
+        $this->allowedBranchIds = $importer ? \App\Support\BranchAccess::restrictedBranchIds($importer) : null;
+        $this->defaultBranchId = $importer ? \App\Support\BranchAccess::restrictedBranchId($importer) : null;
         $this->headOfficeId = (int) \App\Support\BranchAccess::headOffice($this->companyId)->id;
 
         foreach (\App\Models\Branch::query()->where('company_id', $this->companyId)->get(['id', 'branch_code', 'branch_name']) as $branch) {
@@ -292,13 +300,14 @@ class UserImport implements ToCollection, WithHeadingRow, WithChunkReading
             if ($branchId === null && ($row['branch'] ?? '') !== '') {
                 $branchId = $this->branchMap[mb_strtolower($row['branch'])] ?? null;
 
-                if ($branchId === null) {
+                if ($branchId === null || ($this->allowedBranchIds !== null && !in_array($branchId, $this->allowedBranchIds, true))) {
+                    $branchId = null;
                     $errors[] = 'Cabang "' . $row['branch'] . '" tidak ditemukan.';
                 }
             }
 
-            // Setiap user wajib punya cabang; kosong = Kantor Pusat.
-            $branchId ??= $this->headOfficeId;
+            // Setiap user wajib punya cabang; kosong = Kantor Pusat (admin PT: kantor induk PT-nya).
+            $branchId ??= $this->defaultBranchId ?? $this->headOfficeId;
 
             /*
              * Baris gagal: catat ke tabel import_errors.

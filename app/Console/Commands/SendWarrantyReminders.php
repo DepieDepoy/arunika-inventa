@@ -47,7 +47,7 @@ class SendWarrantyReminders extends Command
 
                 foreach ($recipients as $user) {
                     // Multi-cabang: user cabang hanya menerima pengingat aset cabangnya.
-                    if (!\App\Support\BranchAccess::seesAll($user) && (int) $user->branch_id !== (int) $asset->branch_id) {
+                    if (!\App\Support\BranchAccess::canAccessBranch((int) $asset->branch_id, $user)) {
                         continue;
                     }
 

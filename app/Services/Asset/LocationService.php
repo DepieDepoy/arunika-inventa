@@ -62,12 +62,10 @@ class LocationService
      */
     public function options(User $user, ?int $branchId = null): Collection
     {
-        $restricted = BranchAccess::restrictedBranchId($user);
-
         return Location::query()
             ->where('company_id', $user->company_id)
             ->where('status', 1)
-            ->when($restricted, fn ($q) => $q->where('branch_id', $restricted))
+            ->tap(fn ($q) => BranchAccess::scopeBranches($q, $user))
             ->when($branchId, fn ($q) => $q->where('branch_id', $branchId))
             ->with('branch:id,branch_name,is_head_office')
             ->orderBy('branch_id')

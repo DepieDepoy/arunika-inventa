@@ -36,7 +36,7 @@ class BranchController extends Controller
             ->where('company_id', $companyId)
             ->with('serviceBranch')
             // Admin cabang hanya melihat cabangnya sendiri.
-            ->when(BranchAccess::restrictedBranchId($user), fn ($q, $id) => $q->whereKey($id))
+            ->when(BranchAccess::restrictedBranchIds($user), fn ($q, $ids) => $q->whereKey($ids))
             ->withCount('users')
             ->orderByDesc('is_head_office')
             ->orderBy('branch_name')
@@ -48,9 +48,18 @@ class BranchController extends Controller
 
         $quota = $this->branches->quota();
 
+        // Multi-PT: tampil sebagai pohon (holding → cabang → PT → cabang PT).
+        $multiEntity = \App\Support\PlanFeatures::has($companyId, \App\Support\PlanFeatures::MULTI_ENTITY);
+        if ($multiEntity) {
+            $branches = BranchAccess::asTree($branches);
+        }
+
         return view('dashboard.branch.index', [
             'branches' => $branches,
             'restrictedBranchId' => BranchAccess::restrictedBranchId($user),
+            // Multi-PT: cabang yang boleh dikelola (NULL = semua) & form struktur PT (holding saja).
+            'scopeIds' => BranchAccess::restrictedBranchIds($user),
+            'multiEntity' => $multiEntity,
             // Siapa yang menangani maintenance tiap cabang (hasil akhir, termasuk otomatis).
             'serviceMap' => BranchAccess::serviceMap($companyId),
             'withTechnicians' => BranchAccess::branchesWithTechnicians($companyId),
@@ -110,7 +119,7 @@ class BranchController extends Controller
             return $this->fail($e);
         }
 
-        return response()->json($model->only(['id', 'branch_code', 'branch_name', 'address', 'phone', 'pic_name', 'status', 'is_head_office', 'service_branch_id']));
+        return response()->json($model->only(['id', 'branch_code', 'branch_name', 'address', 'phone', 'pic_name', 'status', 'is_head_office', 'service_branch_id', 'is_entity', 'legal_name', 'parent_id']));
     }
 
     public function update(Request $request, int $branch): JsonResponse
@@ -150,6 +159,10 @@ class BranchController extends Controller
             'pic_name' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'in:0,1'],
             'service_branch_id' => ['nullable', 'integer'],
+            // Multi-PT (Enterprise).
+            'is_entity' => ['nullable', 'boolean'],
+            'legal_name' => ['nullable', 'string', 'max:200'],
+            'parent_id' => ['nullable', 'integer'],
         ], [
             'branch_name.required' => __('Nama cabang wajib diisi.'),
         ]);

@@ -81,8 +81,8 @@ class AuditTrailController extends Controller
             'source' => ['nullable', 'in:web,api,system'],
         ]);
 
-        $query = AuditLog::query()
-            ->where('company_id', $this->companyId())
+        $query = \App\Support\BranchAccess::scopeAuditLogs(AuditLog::query()
+            ->where('company_id', $this->companyId()))
             ->select([
                 'id',
                 'user_id',
@@ -136,8 +136,8 @@ class AuditTrailController extends Controller
 
         abort_unless($logId, 404);
 
-        $log = AuditLog::query()
-            ->where('company_id', $this->companyId())
+        $log = \App\Support\BranchAccess::scopeAuditLogs(AuditLog::query()
+            ->where('company_id', $this->companyId()))
             ->whereKey($logId)
             ->firstOrFail();
 

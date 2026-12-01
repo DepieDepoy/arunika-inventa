@@ -183,6 +183,8 @@ class AssetDisposalController extends Controller
         $validated = $request->validate([
             'disposal_type' => ['required', Rule::in(array_keys(AssetDisposal::TYPES))],
             'disposal_date' => ['required', 'date'],
+            // Aset kelompok: jumlah unit yang dihapus (kosong = semua).
+            'quantity' => ['nullable', 'integer', 'min:1'],
             'proceeds' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'document' => ['nullable', 'file', 'max:10240', 'mimes:pdf,jpg,jpeg,png'],

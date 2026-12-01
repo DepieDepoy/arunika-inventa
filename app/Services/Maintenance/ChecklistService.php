@@ -244,4 +244,62 @@ class ChecklistService
 
         return $checklist;
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | BENTUK JSON UNTUK API MOBILE (docs/api/MOBILE_API.md)
+    |--------------------------------------------------------------------------
+    */
+
+    /** Template yang harus diisi teknisi saat Complete (null = tidak ada checklist). */
+    public function presentTemplate(?ChecklistTemplate $template): ?array
+    {
+        if (!$template) {
+            return null;
+        }
+
+        return [
+            'id' => $template->id,
+            'name' => $template->name,
+            'description' => $template->description,
+            'items' => $template->items->map(fn (ChecklistTemplateItem $item) => [
+                'id' => $item->id,
+                'label' => $item->label,
+                // ok: "ok"/"not_ok" · yesno: "yes"/"no" · number · text · photo (file checklist_photo[id])
+                'type' => $item->type,
+                'unit' => $item->unit,
+                'min_value' => $item->min_value !== null ? (float) $item->min_value : null,
+                'max_value' => $item->max_value !== null ? (float) $item->max_value : null,
+                'required' => (bool) $item->required,
+                'help' => $item->help,
+            ])->values()->all(),
+        ];
+    }
+
+    /** Hasil checklist yang sudah diisi (salinan saat Complete). */
+    public function presentResult(?MaintenanceChecklist $checklist): ?array
+    {
+        if (!$checklist) {
+            return null;
+        }
+
+        $checklist->loadMissing('answers', 'filler:id,name');
+
+        return [
+            'template_name' => $checklist->template_name,
+            'issues_count' => (int) $checklist->issues_count,
+            'filled_by' => $checklist->filler?->name,
+            'filled_at' => $checklist->created_at?->toIso8601String(),
+            'answers' => $checklist->answers->map(fn ($a) => [
+                'label' => $a->label,
+                'type' => $a->type,
+                'value' => $a->value,
+                'display' => $a->display(),
+                'unit' => $a->unit,
+                'normal_range' => $a->rangeLabel(),
+                'photo_url' => $a->photo_path ? asset('storage/' . $a->photo_path) : null,
+                'is_issue' => (bool) $a->is_issue,
+            ])->values()->all(),
+        ];
+    }
 }

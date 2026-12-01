@@ -24,7 +24,7 @@ class EnsurePlanFeature
         $message = __('Fitur ini belum termasuk paket perusahaan Anda. Silakan upgrade paket untuk menggunakannya.');
 
         if ($request->expectsJson() || $request->ajax()) {
-            return response()->json(['success' => false, 'message' => $message], 403);
+            return response()->json(['success' => false, 'message' => $message, 'code' => 'FEATURE_NOT_AVAILABLE'], 403);
         }
 
         return redirect()->route('dashboard.home')->with('error', $message);

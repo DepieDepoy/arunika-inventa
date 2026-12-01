@@ -139,17 +139,70 @@ class MaintenanceRequestNotifier
                 return;
             }
 
+            // Konfirmasi pelapor aktif: pelapor diminta mengecek hasilnya.
+            $needsConfirmation = $request->confirmation_status === 'pending';
+
             $request->requester->notify($this->notification(
                 $request,
                 'completed',
                 NotificationText::make('Permintaan selesai'),
-                NotificationText::make('Permintaan :type untuk :asset telah diselesaikan oleh :handler.', [
-                    'type' => $this->typeText($request, lower: true),
+                $needsConfirmation
+                    ? NotificationText::make('Permintaan :type untuk :asset telah diselesaikan oleh :handler. Mohon cek dan konfirmasi hasilnya.', [
+                        'type' => $this->typeText($request, lower: true),
+                        'asset' => $this->assetLabel($request),
+                        'handler' => $handler->name,
+                    ])
+                    : NotificationText::make('Permintaan :type untuk :asset telah diselesaikan oleh :handler.', [
+                        'type' => $this->typeText($request, lower: true),
+                        'asset' => $this->assetLabel($request),
+                        'handler' => $handler->name,
+                    ]),
+                $needsConfirmation ? route('maintenance.confirmations.index', [], false) : $this->requesterUrl(),
+                ['maintenance_id' => $maintenance?->id] + ($needsConfirmation ? ['needs_confirmation' => true] : [])
+            ));
+        });
+    }
+
+    /**
+     * Hasil konfirmasi pelapor → teknisi yang mengerjakan diberi tahu.
+     * $result: confirmed | rejected (rejected membawa request lanjutan).
+     */
+    public function confirmationResult(MaintenanceRequest $request, User $requester, string $result, ?MaintenanceRequest $followUp = null): void
+    {
+        $this->safely(function () use ($request, $requester, $result, $followUp) {
+            $request->loadMissing(['asset', 'handler']);
+
+            $handler = $request->handler;
+            if (!$handler || (int) $handler->id === (int) $requester->id) {
+                return;
+            }
+
+            if ($result === 'confirmed') {
+                $handler->notify($this->notification(
+                    $request,
+                    'confirmed',
+                    NotificationText::make('Pekerjaan dikonfirmasi'),
+                    NotificationText::make(':name mengonfirmasi hasil pekerjaan pada :asset sudah sesuai.', [
+                        'name' => $requester->name,
+                        'asset' => $this->assetLabel($request),
+                    ]),
+                    route('maintenance.requests.show', $request->id, false)
+                ));
+
+                return;
+            }
+
+            $handler->notify($this->notification(
+                $request,
+                'confirmation_rejected',
+                NotificationText::make('Pelapor: belum beres'),
+                NotificationText::make(':name menyatakan pekerjaan pada :asset belum beres: :note', [
+                    'name' => $requester->name,
                     'asset' => $this->assetLabel($request),
-                    'handler' => $handler->name,
+                    'note' => \Illuminate\Support\Str::limit((string) $request->confirmation_note, 140),
                 ]),
-                $this->requesterUrl(),
-                ['maintenance_id' => $maintenance?->id]
+                $this->teamUrl(),
+                ['follow_up_request_id' => $followUp?->id]
             ));
         });
     }
