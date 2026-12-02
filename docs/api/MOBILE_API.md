@@ -7,6 +7,10 @@ Panduan integrasi aplikasi Flutter (Android & iOS) dengan backend Vasetra.
 - **Autentikasi**: Bearer token (Laravel Sanctum), header `Authorization: Bearer <token>`
 - **Koleksi Postman**: [`Vasetra-Mobile-API.postman_collection.json`](Vasetra-Mobile-API.postman_collection.json)
 
+> **Pembaruan 2 Des 2026 (b)** (aditif): pembelian paket kini dikenai **pajak (PPN, bawaan 11%, diatur dari Backoffice)** dan
+> bisa memakai **kode voucher** (persen / nominal). Pembelian tetap di web (`manage_url`); `GET /admin/subscription/payments`
+> menambah `subtotal_amount`, `voucher_code`, `voucher_discount`, `tax_name`, `tax_rate`, `tax_amount`.
+>
 > **Pembaruan 2 Des 2026** (aditif, aplikasi lama tetap jalan):
 > - **Multi-PT di aplikasi**: `GET /me` → `user.scope` (`all` / `entity` / `branch`), `GET /branches` → `entities[]` + `in_scope`,
 >   dan parameter **`entity_id`** / `branch_id` di daftar & ringkasan. Lihat [Multi-PT](#multi-pt-holding--anak-pt--cabang).
@@ -597,7 +601,7 @@ Simpan `/lookups/options` di cache. Data ini jarang berubah.
 | PUT | `/users/{id}` | 💳 user.edit | Sama dengan POST; `password` + `password_confirmation` opsional |
 | DELETE | `/users/{id}` | 💳 user.delete | Gagal `USER_HAS_ASSETS` bila masih memegang aset |
 | GET | `/admin/subscription` | 👑 | Paket berjalan, paket dasar (saat upgrade), antrean, add-on, kuota & pemakaian, `manage_url` |
-| GET | `/admin/subscription/payments` | 👑 | Riwayat pembayaran |
+| GET | `/admin/subscription/payments` | 👑 | Riwayat pembayaran. `gross_amount` = total dibayar (sudah termasuk pajak). Rincian: `subtotal_amount` (sebelum voucher & pajak; `null` di transaksi lama), `voucher_code`, `voucher_discount`, `tax_name`, `tax_rate` (%), `tax_amount` |
 | GET | `/admin/audit-logs?module=&event=&user_id=&from=&to=&search=` | 💳👑 | Audit trail |
 | GET | `/admin/audit-logs/{id}` | 💳👑 | Detail (nilai lama & baru) |
 | GET | `/admin/audit-logs/filters` | 💳👑 | Daftar modul & jenis aktivitas |

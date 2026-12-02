@@ -19,7 +19,7 @@ class NormalizeMoneyInput
     /** Nama field uang (segmen terakhir, termasuk di dalam array mis. plans[1][price_monthly]). */
     public const FIELDS = [
         'purchase_price', 'residual_value', 'estimated_price', 'proceeds', 'cost',
-        'asset_direct_max_price', 'price_monthly', 'price_yearly',
+        'asset_direct_max_price', 'price_monthly', 'price_yearly', 'max_discount', 'min_purchase',
     ];
 
     public function handle(Request $request, Closure $next): Response

@@ -8,6 +8,8 @@ use App\Models\Plan;
 use App\Models\Subscription;
 use App\Models\SubscriptionAddon;
 use App\Models\User;
+use App\Services\Billing\CheckoutPricing;
+use App\Services\Billing\TaxSettings;
 use App\Services\CompanyStorage;
 use App\Services\DokuService;
 use App\Services\MidtransService;
@@ -161,7 +163,10 @@ class SubscriptionController extends Controller
                 'usage',
                 'upgradeOptions',
                 'addonOffer'
-            )
+            ) + [
+                'tax' => ['rate' => TaxSettings::rate(), 'name' => TaxSettings::name(), 'label' => TaxSettings::label()],
+                'hasVouchers' => \App\Models\Voucher::query()->where('is_active', true)->exists(),
+            ]
         );
     }
 
@@ -207,6 +212,7 @@ class SubscriptionController extends Controller
                     }
                 },
             ],
+            'voucher_code' => ['nullable', 'string', 'max:40'],
         ]);
 
         $company = $user->company;
@@ -281,11 +287,18 @@ class SubscriptionController extends Controller
         $storageAddonPrice = $storageUnits * $storageUnitPrice;
         $storageAddonGb = round($extraStorageBytes / (1024 ** 3), 2);
 
-        $discountAmount = 0;
-
-        $totalPrice = (int) round(
-            (float) $price + $storageAddonPrice - $discountAmount
+        // Subtotal - voucher + pajak (PPN).
+        $pricing = CheckoutPricing::quote(
+            (int) round((float) $price + $storageAddonPrice),
+            $validated['voucher_code'] ?? null,
+            SubscriptionService::TYPE_SUBSCRIPTION,
+            $company->id,
+            $plan->id,
+            $billingCycle
         );
+
+        $discountAmount = $pricing['discount'];
+        $totalPrice = $pricing['total'];
 
         /*
          * Pakai ulang link pembayaran yang sama bila pilihan tidak berubah.
@@ -298,6 +311,7 @@ class SubscriptionController extends Controller
                 && $pending->billing_cycle === $billingCycle
                 && (int) $pending->storage_addon_bytes === $extraStorageBytes
                 && (int) round((float) $pending->gross_amount) === $totalPrice
+                && $pending->voucher_code === $pricing['voucher_code']
         );
 
         if ($reuseUrl) {
@@ -326,7 +340,7 @@ class SubscriptionController extends Controller
                 $storageAddonGb,
                 $storageAddonPrice,
                 $discountAmount,
-                $totalPrice
+                $pricing
             ) {
                 $subscription = Subscription::create([
                     'company_id' => $company->id,
@@ -339,7 +353,8 @@ class SubscriptionController extends Controller
                     'storage_addon_bytes' => $extraStorageBytes,
                     'total_storage_bytes' => $baseStorageBytes + $extraStorageBytes,
                     'discount_amount' => $discountAmount,
-                    'total_price' => $totalPrice,
+                    // Nilai paket setelah voucher, sebelum pajak.
+                    'total_price' => $pricing['dpp'],
                     'start_date' => $period['start'],
                     'end_date' => $period['end'],
                     'status' => 'pending',
@@ -358,10 +373,9 @@ class SubscriptionController extends Controller
                     'storage_addon_gb' => $storageAddonGb,
                     'storage_addon_bytes' => $extraStorageBytes,
                     'storage_addon_price' => $storageAddonPrice,
-                    'discount_amount' => $discountAmount,
-                    'gross_amount' => $totalPrice,
+                    'discount_amount' => 0,
                     'transaction_status' => 'pending',
-                ]);
+                ] + CheckoutPricing::columns($pricing));
 
                 $lineItems = [
                     [
@@ -386,7 +400,7 @@ class SubscriptionController extends Controller
 
                 return $this->createDokuCheckout(
                     $paymentTransaction,
-                    $lineItems,
+                    CheckoutPricing::lineItems($lineItems, $pricing),
                     $user,
                     $company,
                     $doku
@@ -420,6 +434,7 @@ class SubscriptionController extends Controller
         $validated = $request->validate([
             'plan_id' => ['required', 'integer', 'exists:plans,id'],
             'duration' => ['required', 'in:1,2,3,6,end'],
+            'voucher_code' => ['nullable', 'string', 'max:40'],
         ]);
 
         $company = $user->company;
@@ -464,13 +479,23 @@ class SubscriptionController extends Controller
             ]);
         }
 
+        $pricing = CheckoutPricing::quote(
+            (int) $quote['price'],
+            $validated['voucher_code'] ?? null,
+            SubscriptionService::TYPE_UPGRADE,
+            $company->id,
+            $plan->id,
+            $base->billing_cycle
+        );
+
         $reuseUrl = $this->reuseOrCancelPending(
             $company->id,
             fn (PaymentTransaction $pending) =>
                 $pending->purchase_type === SubscriptionService::TYPE_UPGRADE
                 && (int) $pending->plan_id === (int) $plan->id
                 && $pending->duration_months === $months
-                && (int) round((float) $pending->gross_amount) === $quote['price']
+                && (int) round((float) $pending->gross_amount) === $pricing['total']
+                && $pending->voucher_code === $pricing['voucher_code']
         );
 
         if ($reuseUrl) {
@@ -483,7 +508,7 @@ class SubscriptionController extends Controller
 
         try {
             $paymentUrl = DB::transaction(function () use (
-                $company, $user, $doku, $base, $plan, $months, $quote, $baseStorage, $carriedStorage
+                $company, $user, $doku, $base, $plan, $months, $quote, $baseStorage, $carriedStorage, $pricing
             ) {
                 $upgrade = Subscription::create([
                     'company_id' => $company->id,
@@ -520,20 +545,19 @@ class SubscriptionController extends Controller
                     'prorated_days' => $quote['days'],
                     'duration_months' => $months,
                     'discount_amount' => $quote['credit'],
-                    'gross_amount' => $quote['price'],
                     'transaction_status' => 'pending',
-                ]);
+                ] + CheckoutPricing::columns($pricing));
 
                 // DOKU: line item harus berjumlah = amount, jadi kirim satu baris selisih.
                 return $this->createDokuCheckout(
                     $paymentTransaction,
-                    [[
+                    CheckoutPricing::lineItems([[
                         'id' => 'UPGRADE-' . $plan->id,
                         'name' => 'Upgrade ' . ($base->plan?->plan_name ?? '') . ' ke ' . $plan->plan_name
                             . ' (' . $quote['days'] . ' hari)',
                         'quantity' => 1,
                         'price' => $quote['price'],
-                    ]],
+                    ]], $pricing),
                     $user,
                     $company,
                     $doku
@@ -565,6 +589,7 @@ class SubscriptionController extends Controller
             'asset_units' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'user_units' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'duration' => ['required', 'in:1,end'],
+            'voucher_code' => ['nullable', 'string', 'max:40'],
         ]);
 
         $company = $user->company;
@@ -620,13 +645,23 @@ class SubscriptionController extends Controller
 
         $signature = json_encode($units);
 
+        $pricing = CheckoutPricing::quote(
+            (int) $quote['total'],
+            $validated['voucher_code'] ?? null,
+            SubscriptionService::TYPE_ADDON,
+            $company->id,
+            null,
+            $base->billing_cycle
+        );
+
         $reuseUrl = $this->reuseOrCancelPending(
             $company->id,
             fn (PaymentTransaction $pending) =>
                 $pending->purchase_type === SubscriptionService::TYPE_ADDON
                 && (int) $pending->subscription_id === (int) $base->id
                 && $pending->duration_months === $months
-                && (int) round((float) $pending->gross_amount) === $quote['total']
+                && (int) round((float) $pending->gross_amount) === $pricing['total']
+                && $pending->voucher_code === $pricing['voucher_code']
                 && data_get($pending->midtrans_response, 'addon_units') === $signature
         );
 
@@ -638,7 +673,7 @@ class SubscriptionController extends Controller
 
         try {
             $paymentUrl = DB::transaction(function () use (
-                $company, $user, $doku, $base, $months, $quote, $storageItem, $signature
+                $company, $user, $doku, $base, $months, $quote, $storageItem, $signature, $pricing
             ) {
                 $paymentTransaction = PaymentTransaction::create([
                     'company_id' => $company->id,
@@ -655,11 +690,10 @@ class SubscriptionController extends Controller
                     'prorated_days' => $quote['days'],
                     'duration_months' => $months,
                     'discount_amount' => 0,
-                    'gross_amount' => $quote['total'],
                     'transaction_status' => 'pending',
                     // Penanda isi keranjang (untuk pakai ulang link pembayaran).
                     'midtrans_response' => ['addon_units' => $signature],
-                ]);
+                ] + CheckoutPricing::columns($pricing));
 
                 $lineItems = [];
 
@@ -688,13 +722,70 @@ class SubscriptionController extends Controller
                     ];
                 }
 
-                return $this->createDokuCheckout($paymentTransaction, $lineItems, $user, $company, $doku);
+                return $this->createDokuCheckout($paymentTransaction, CheckoutPricing::lineItems($lineItems, $pricing), $user, $company, $doku);
             });
 
             return back()->with('doku_checkout_url', $paymentUrl);
         } catch (\Throwable $e) {
             return $this->paymentFailedResponse($e);
         }
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | CEK VOUCHER (pratinjau potongan di halaman langganan)
+    |--------------------------------------------------------------------------
+    |
+    | Hanya pratinjau. Nominal final tetap dihitung ulang server saat checkout.
+    |
+    */
+
+    public function checkVoucher(Request $request): \Illuminate\Http\JsonResponse
+    {
+        $this->requireAdministrator();
+
+        $data = $request->validate([
+            'code' => ['required', 'string', 'max:40'],
+            'purchase_type' => ['required', 'in:subscription,upgrade,addon'],
+            'subtotal' => ['required', 'integer', 'min:0'],
+            'plan_id' => ['nullable', 'integer'],
+            'billing_cycle' => ['nullable', 'in:monthly,yearly'],
+        ]);
+
+        try {
+            $q = CheckoutPricing::quote(
+                (int) $data['subtotal'],
+                $data['code'],
+                $data['purchase_type'],
+                (int) Auth::user()->company_id,
+                isset($data['plan_id']) ? (int) $data['plan_id'] : null,
+                $data['billing_cycle'] ?? null
+            );
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            return response()->json([
+                'ok' => false,
+                'message' => collect($e->errors())->flatten()->first(),
+            ], 422);
+        }
+
+        $v = $q['voucher'];
+
+        return response()->json([
+            'ok' => true,
+            'code' => $v->code,
+            'name' => $v->name,
+            'label' => $v->label(),
+            'discount' => $q['discount'],
+            // Aturan voucher agar potongan bisa dihitung ulang saat pilihan berubah.
+            'rule' => [
+                'type' => $v->type,
+                'value' => (float) $v->value,
+                'max_discount' => $v->max_discount !== null ? (float) $v->max_discount : null,
+                'min_purchase' => $v->min_purchase !== null ? (float) $v->min_purchase : null,
+                'plan_ids' => $v->plan_ids ? array_map('intval', $v->plan_ids) : null,
+                'billing_cycle' => $v->billing_cycle,
+            ],
+        ]);
     }
 
     /*

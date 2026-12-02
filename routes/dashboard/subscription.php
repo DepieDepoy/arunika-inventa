@@ -44,6 +44,11 @@ Route::prefix('dashboard')
         Route::post('/subscription/addon', [SubscriptionController::class, 'buyAddon'])
             ->name('subscription.addon');
 
+        // Cek kode voucher (pratinjau potongan sebelum bayar)
+        Route::post('/subscription/voucher/check', [SubscriptionController::class, 'checkVoucher'])
+            ->middleware(['permission:subscription.create', 'throttle:30,1'])
+            ->name('subscription.voucher.check');
+
         // Batalkan transaksi pembayaran yang belum selesai (lalu bisa buat baru)
         Route::post('/subscription/payment/{paymentTransaction}/cancel', [SubscriptionController::class, 'cancelPendingPayment'])
             ->whereNumber('paymentTransaction')

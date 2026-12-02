@@ -34,6 +34,13 @@ class PaymentTransaction extends Model
         'prorated_days',
         'duration_months',
         'discount_amount',
+        'voucher_id',
+        'voucher_code',
+        'voucher_discount',
+        'subtotal_amount',
+        'tax_name',
+        'tax_rate',
+        'tax_amount',
         'gross_amount',
 
         // PAYMENT STATUS
@@ -57,6 +64,11 @@ class PaymentTransaction extends Model
         'midtrans_response',
     ];
 
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class);
+    }
+
     protected function casts(): array
     {
         return [
@@ -65,6 +77,10 @@ class PaymentTransaction extends Model
             'storage_addon_gb'    => 'decimal:2',
             'storage_addon_price' => 'decimal:2',
             'discount_amount'     => 'decimal:2',
+            'voucher_discount'    => 'decimal:2',
+            'subtotal_amount'     => 'decimal:2',
+            'tax_rate'            => 'decimal:2',
+            'tax_amount'          => 'decimal:2',
             'gross_amount'        => 'decimal:2',
             'storage_addon_bytes' => 'integer',
             'prorated_days'       => 'integer',

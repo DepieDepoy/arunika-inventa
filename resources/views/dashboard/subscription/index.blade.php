@@ -725,6 +725,17 @@
                                         <span class="text-muted">{{ __('Kredit sisa paket saat ini') }}</span>
                                         <strong class="text-success" id="upgradeCredit">{{ __('−Rp0') }}</strong>
                                     </div>
+                                    <div class="d-flex justify-content-between small mb-2 d-none" id="upgradeVoucherRow">
+                                        <span class="text-muted">{{ __('Voucher') }}</span>
+                                        <strong class="text-success" id="upgradeVoucher">−Rp0</strong>
+                                    </div>
+                                    @if($tax['rate'] > 0)
+                                        <div class="d-flex justify-content-between small mb-2">
+                                            <span class="text-muted">{{ $tax['label'] }}</span>
+                                            <strong id="upgradeTax">Rp0</strong>
+                                        </div>
+                                    @endif
+                                    @include('dashboard.subscription._voucher', ['type' => 'upgrade', 'class' => 'mb-2'])
                                     <hr class="my-2">
                                     <div class="d-flex justify-content-between align-items-center">
                                         <span class="fw-bold">{{ __('Bayar selisih') }}</span>
@@ -819,6 +830,8 @@
                             <div>
                                 <div class="small text-muted" id="addonPeriodLabel">-</div>
                                 <div class="fs-4 fw-bold text-success" id="addonTotal">{{ __('Rp0') }}</div>
+                                <div class="small text-muted" id="addonBreakdown"></div>
+                                @include('dashboard.subscription._voucher', ['type' => 'addon', 'class' => 'mt-2'])
                             </div>
                             <button type="submit" class="btn btn-success px-4" id="btnAddon" disabled>
                                 <i class="bi bi-plus-circle me-1"></i> {{ __('Beli Kapasitas') }}
@@ -1132,6 +1145,8 @@
                         </div>
                     </div>
 
+                    @include('dashboard.subscription._voucher', ['type' => 'subscription'])
+
                     {{-- TOTAL PAYMENT --}}
                     <div class="subscription-total-card p-4 mt-3">
                         <div class="row align-items-center g-3">
@@ -1148,6 +1163,9 @@
                                 <div class="fs-3 fw-bold text-primary" id="subscriptionTotalPrice">
                                     {{ __('Rp0') }}
                                 </div>
+                                @if($tax['rate'] > 0)
+                                    <div class="small text-muted">{{ __('Termasuk :p1', ['p1' => $tax['label']]) }}</div>
+                                @endif
                             </div>
                         </div>
                     </div>
@@ -1371,6 +1389,150 @@ document.addEventListener('DOMContentLoaded', function () {
      SUBSCRIPTION, UPGRADE & ADDON
 ========================================================= --}}
 <script>
+/*
+ * Pajak & voucher: pratinjau di halaman. Server menghitung ulang saat checkout.
+ */
+window.vsBilling = (function () {
+    const taxRate = Number(@json($tax['rate']));
+    const taxLabel = @json($tax['label']);
+    const minPayable = {{ \App\Services\Billing\CheckoutPricing::MIN_PAYABLE }};
+    const checkUrl = @json(route('subscription.voucher.check'));
+    const csrf = document.querySelector('meta[name="csrf-token"]')?.content
+        || document.querySelector('input[name="_token"]')?.value || '';
+    const rp = v => 'Rp' + Math.round(v).toLocaleString('id-ID');
+
+    function discountFor(rule, ctx) {
+        if (!rule) return { discount: 0, note: '' };
+        if (rule.plan_ids && ctx.plan_id && !rule.plan_ids.includes(Number(ctx.plan_id))) {
+            return { discount: 0, note: 'Voucher tidak berlaku untuk paket ini.' };
+        }
+        if (rule.billing_cycle && ctx.billing_cycle && rule.billing_cycle !== ctx.billing_cycle) {
+            return { discount: 0, note: 'Voucher hanya untuk pembayaran ' + (rule.billing_cycle === 'yearly' ? 'tahunan' : 'bulanan') + '.' };
+        }
+        if (rule.min_purchase && ctx.subtotal < rule.min_purchase) {
+            return { discount: 0, note: 'Minimal pembelian ' + rp(rule.min_purchase) + '.' };
+        }
+        let d = rule.type === 'percent' ? Math.floor(ctx.subtotal * rule.value / 100) : rule.value;
+        if (rule.type === 'percent' && rule.max_discount) d = Math.min(d, rule.max_discount);
+        d = Math.max(0, Math.min(Math.floor(d), ctx.subtotal));
+        if (d > 0 && ctx.subtotal - d < minPayable) {
+            return { discount: 0, note: 'Nominal setelah potongan kurang dari ' + rp(minPayable) + '.' };
+        }
+        return { discount: d, note: '' };
+    }
+
+    function compute(box, ctx) {
+        const v = discountFor(box ? box.rule : null, ctx);
+        const dpp = ctx.subtotal - v.discount;
+        const tax = taxRate > 0 ? Math.round(dpp * taxRate / 100) : 0;
+        if (box) box.showNote(v.note);
+        return { subtotal: ctx.subtotal, discount: v.discount, dpp: dpp, tax: tax, total: dpp + tax, code: box && box.rule ? box.code : '' };
+    }
+
+    /* Rincian untuk popup konfirmasi. */
+    function rows(b) {
+        let html = '';
+        if (b.discount > 0) {
+            html += '<div class="d-flex justify-content-between mb-2"><span>Voucher ' + b.code + '</span>' +
+                '<strong class="text-success">−' + rp(b.discount) + '</strong></div>';
+        }
+        if (b.tax > 0) {
+            html += '<div class="d-flex justify-content-between mb-2"><span>' + taxLabel + '</span>' +
+                '<strong>' + rp(b.tax) + '</strong></div>';
+        }
+        return html;
+    }
+
+    /* Hubungkan kotak voucher di dalam form. getCtx() -> {subtotal, plan_id, billing_cycle}. */
+    function bind(form, getCtx, onChange) {
+        const el = form ? form.querySelector('.voucher-box') : null;
+        if (!el) return null;
+
+        const input = el.querySelector('.voucher-input');
+        const btn = el.querySelector('.voucher-apply');
+        const msg = el.querySelector('.voucher-msg');
+        const box = { rule: null, code: '', label: '' };
+
+        function setMsg(text, ok) {
+            msg.className = 'small mt-1 voucher-msg ' + (ok ? 'text-success' : 'text-danger');
+            msg.textContent = text;
+        }
+
+        box.showNote = function (note) {
+            if (!box.rule) return;
+            if (note) setMsg(box.code + ': ' + note, false);
+            else setMsg('Voucher ' + box.code + ' dipakai (' + box.label + ').', true);
+        };
+
+        function clear() {
+            box.rule = null;
+            box.code = '';
+            msg.textContent = '';
+            btn.textContent = 'Pakai';
+            onChange();
+        }
+
+        btn.addEventListener('click', function () {
+            if (box.rule) {
+                input.value = '';
+                clear();
+                return;
+            }
+            const code = input.value.trim().toUpperCase();
+            if (!code) {
+                setMsg('Masukkan kode voucher.', false);
+                return;
+            }
+            const ctx = getCtx();
+            btn.disabled = true;
+            fetch(checkUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+                body: JSON.stringify({
+                    code: code,
+                    purchase_type: el.dataset.purchaseType,
+                    subtotal: Math.round(ctx.subtotal || 0),
+                    plan_id: ctx.plan_id || null,
+                    billing_cycle: ctx.billing_cycle || null
+                })
+            }).then(r => r.json().then(j => ({ ok: r.ok, j: j }))).then(function (res) {
+                if (!res.ok || !res.j.ok) {
+                    box.rule = null;
+                    setMsg(res.j.message || 'Voucher tidak dapat dipakai.', false);
+                    onChange();
+                    return;
+                }
+                input.value = res.j.code;
+                box.rule = res.j.rule;
+                box.code = res.j.code;
+                box.label = res.j.label;
+                btn.textContent = 'Hapus';
+                onChange();
+            }).catch(function () {
+                setMsg('Gagal memeriksa voucher. Coba lagi.', false);
+            }).finally(function () {
+                btn.disabled = false;
+            });
+        });
+
+        input.addEventListener('input', function () {
+            if (box.rule) clear();
+        });
+        input.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                btn.click();
+            }
+        });
+
+        return box;
+    }
+
+    return { compute: compute, rows: rows, bind: bind, taxRate: taxRate, taxLabel: taxLabel };
+})();
+</script>
+
+<script>
 document.addEventListener('DOMContentLoaded', function () {
 
     const billingMonthly = document.getElementById('billing_monthly');
@@ -1539,10 +1701,14 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('totalStorageLabel').textContent =
             !plan ? '-' : formatStorage(totalStorage);
 
-        const totalPrice = planPrice + addonPrice;
+        const bill = vsBilling.compute(mainVoucher, {
+            subtotal: planPrice + addonPrice,
+            plan_id: plan ? plan.value : null,
+            billing_cycle: yearly ? 'yearly' : 'monthly'
+        });
 
         document.getElementById('subscriptionTotalPrice').textContent =
-            rupiah(totalPrice);
+            rupiah(bill.total);
 
         document.getElementById('subscriptionTotalPeriod').textContent =
             yearly
@@ -1552,9 +1718,20 @@ document.addEventListener('DOMContentLoaded', function () {
         document.getElementById('subscriptionTotalBreakdown').textContent =
             plan
                 ? planName + ': ' + rupiah(planPrice) +
-                  ' + storage: ' + rupiah(addonPrice)
+                  ' + storage: ' + rupiah(addonPrice) +
+                  (bill.discount > 0 ? ' − voucher: ' + rupiah(bill.discount) : '') +
+                  (bill.tax > 0 ? ' + ' + vsBilling.taxLabel + ': ' + rupiah(bill.tax) : '')
                 : 'Pilih paket untuk melihat rincian harga.';
     }
+
+    const mainVoucher = vsBilling.bind(subscriptionForm, function () {
+        const plan = selectedPlan();
+        return {
+            subtotal: getPlanPrice(plan, isYearly()) + getStoragePrice(getStorageSteps(), isYearly()),
+            plan_id: plan ? plan.value : null,
+            billing_cycle: isYearly() ? 'yearly' : 'monthly'
+        };
+    }, function () { updateStorageAndTotal(); });
 
     if (billingMonthly) {
         billingMonthly.addEventListener('change', updatePrices);
@@ -1613,7 +1790,12 @@ document.addEventListener('DOMContentLoaded', function () {
             const planPrice = getPlanPrice(plan, yearly);
             const steps = getStorageSteps();
             const addonPrice = getStoragePrice(steps, yearly);
-            const totalPrice = planPrice + addonPrice;
+            const bill = vsBilling.compute(mainVoucher, {
+                subtotal: planPrice + addonPrice,
+                plan_id: plan.value,
+                billing_cycle: yearly ? 'yearly' : 'monthly'
+            });
+            const totalPrice = bill.total;
             const extraBytes = steps * storageUnitBytes;
 
             if (extraStorageInput) {
@@ -1656,6 +1838,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         '<div class="d-flex justify-content-between mb-2">' +
                             '<span>Biaya storage</span><strong>' + rupiah(addonPrice) + '</strong>' +
                         '</div>' +
+                        vsBilling.rows(bill) +
                         '<hr>' +
                         '<div class="d-flex justify-content-between align-items-center">' +
                             '<span class="fw-bold">Total</span>' +
@@ -1733,6 +1916,16 @@ document.addEventListener('DOMContentLoaded', function () {
         let selectedPlan = plansSeen.length ? plansSeen[0].plan_id : null;
         let selectedMonths = null;
 
+        const upgradeBill = o => vsBilling.compute(upgradeVoucher, {
+            subtotal: o ? o.price : 0,
+            plan_id: o ? o.plan_id : null,
+            billing_cycle: null
+        });
+        const upgradeVoucher = vsBilling.bind(upgradeForm, function () {
+            const o = currentOption();
+            return { subtotal: o ? o.price : 0, plan_id: o ? o.plan_id : null, billing_cycle: null };
+        }, function () { renderSummary(); });
+
         function currentOption() {
             return options.find(o =>
                 o.plan_id === selectedPlan && o.months === selectedMonths
@@ -1791,8 +1984,17 @@ document.addEventListener('DOMContentLoaded', function () {
             document.getElementById('upgradeCredit').textContent =
                 '−' + rupiah(o.credit);
 
+            const bill = upgradeBill(o);
             document.getElementById('upgradeTotal').textContent =
-                rupiah(o.price);
+                rupiah(bill.total);
+
+            const vRow = document.getElementById('upgradeVoucherRow');
+            if (vRow) {
+                vRow.classList.toggle('d-none', bill.discount <= 0);
+                document.getElementById('upgradeVoucher').textContent = '−' + rupiah(bill.discount);
+            }
+            const taxEl = document.getElementById('upgradeTax');
+            if (taxEl) taxEl.textContent = rupiah(bill.tax);
 
             timeline.innerHTML = `
                 <div class="sub-timeline-item active">
@@ -1892,10 +2094,11 @@ document.addEventListener('DOMContentLoaded', function () {
                             '<span>Kredit</span>' +
                             '<strong class="text-success">−' + rupiah(o.credit) + '</strong>' +
                         '</div>' +
+                        vsBilling.rows(upgradeBill(o)) +
                         '<hr>' +
                         '<div class="d-flex justify-content-between align-items-center">' +
                             '<span class="fw-bold">Bayar</span>' +
-                            '<strong class="fs-4 text-primary">' + rupiah(o.price) + '</strong>' +
+                            '<strong class="fs-4 text-primary">' + rupiah(upgradeBill(o).total) + '</strong>' +
                         '</div>' +
                     '</div>',
                 icon: 'question',
@@ -1944,6 +2147,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const durationKey = () =>
             durationInput.value === 'end' ? 'end' : '1';
+
+        const addonVoucher = vsBilling.bind(addonForm, function () {
+            return { subtotal: Number(addonForm.dataset.subtotal || 0), plan_id: null, billing_cycle: null };
+        }, function () { update(); });
 
         function describe(type, units) {
             const rate = rates[type];
@@ -1994,7 +2201,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 total += price;
             });
 
-            totalLabel.textContent = rupiah(total);
+            const bill = vsBilling.compute(addonVoucher, { subtotal: total, plan_id: null, billing_cycle: null });
+            totalLabel.textContent = rupiah(bill.total);
+
+            const breakdown = document.getElementById('addonBreakdown');
+            if (breakdown) {
+                breakdown.textContent = total > 0 && (bill.discount > 0 || bill.tax > 0)
+                    ? rupiah(total) +
+                      (bill.discount > 0 ? ' − voucher ' + rupiah(bill.discount) : '') +
+                      (bill.tax > 0 ? ' + ' + vsBilling.taxLabel + ' ' + rupiah(bill.tax) : '')
+                    : '';
+            }
+            addonForm.dataset.subtotal = String(total);
+            addonForm.dataset.bill = JSON.stringify(bill);
 
             periodLabel.textContent =
                 'Aktif hari ini s/d ' + info.end +
@@ -2003,7 +2222,7 @@ document.addEventListener('DOMContentLoaded', function () {
             addonButton.disabled = total <= 0;
 
             addonForm.dataset.summary = lines.join(', ');
-            addonForm.dataset.total = String(total);
+            addonForm.dataset.total = String(bill.total);
         }
 
         addonForm.querySelectorAll('.addon-slider').forEach(slider => {
@@ -2031,6 +2250,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         '<div class="small text-muted mb-3">' +
                             periodLabel.textContent +
                         '</div>' +
+                        vsBilling.rows(JSON.parse(addonForm.dataset.bill || '{}')) +
                         '<div class="d-flex justify-content-between align-items-center">' +
                             '<span class="fw-bold">Total</span>' +
                             '<strong class="fs-4 text-success">' +

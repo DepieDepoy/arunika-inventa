@@ -64,6 +64,18 @@ Route::prefix(config('backoffice.path', 'backoffice'))
                 Route::get('/plans', [PlanController::class, 'index'])->name('plans.index');
                 Route::post('/plans', [PlanController::class, 'update'])->name('plans.update');
 
+                // Voucher potongan pembelian paket.
+                Route::get('/vouchers', [\App\Http\Controllers\Backoffice\VoucherController::class, 'index'])->name('vouchers.index');
+                Route::post('/vouchers', [\App\Http\Controllers\Backoffice\VoucherController::class, 'store'])->name('vouchers.store');
+                Route::get('/vouchers/{voucher}/edit', [\App\Http\Controllers\Backoffice\VoucherController::class, 'edit'])->whereNumber('voucher')->name('vouchers.edit');
+                Route::post('/vouchers/{voucher}', [\App\Http\Controllers\Backoffice\VoucherController::class, 'update'])->whereNumber('voucher')->name('vouchers.update');
+                Route::post('/vouchers/{voucher}/toggle', [\App\Http\Controllers\Backoffice\VoucherController::class, 'toggle'])->whereNumber('voucher')->name('vouchers.toggle');
+                Route::post('/vouchers/{voucher}/delete', [\App\Http\Controllers\Backoffice\VoucherController::class, 'destroy'])->whereNumber('voucher')->name('vouchers.destroy');
+
+                // Pajak (PPN) saat pembelian paket.
+                Route::get('/settings/tax', [\App\Http\Controllers\Backoffice\TaxController::class, 'edit'])->name('settings.tax');
+                Route::post('/settings/tax', [\App\Http\Controllers\Backoffice\TaxController::class, 'update'])->name('settings.tax.update');
+
                 Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
                 Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
                 Route::post('/staff/{staff}', [StaffController::class, 'update'])->whereNumber('staff')->name('staff.update');

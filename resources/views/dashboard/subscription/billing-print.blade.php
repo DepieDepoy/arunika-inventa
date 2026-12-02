@@ -232,6 +232,11 @@
         $packagePrice = (float) ($payment->package_price ?? 0);
         $storagePrice = (float) ($payment->storage_addon_price ?? 0);
         $discount = (float) ($payment->discount_amount ?? 0);
+        $voucherDiscount = (float) ($payment->voucher_discount ?? 0);
+        $taxAmount = (float) ($payment->tax_amount ?? 0);
+        $taxLabel = $taxAmount > 0
+            ? \App\Services\Billing\TaxSettings::label((float) $payment->tax_rate, $payment->tax_name ?: 'PPN')
+            : null;
 
         // Untuk transaksi lama, gross_amount menjadi sumber nominal utama.
         $grossAmount = (float) ($payment->gross_amount ?? (
@@ -370,6 +375,24 @@
                             </td>
                         </tr>
                     @endif
+
+                    @if($voucherDiscount > 0)
+                        <tr>
+                            <td>{{ __('Voucher :p1', ['p1' => $payment->voucher_code]) }}</td>
+                            <td class="text-right">
+                                -{{ $money($voucherDiscount) }}
+                            </td>
+                        </tr>
+                    @endif
+
+                    @if($taxAmount > 0)
+                        <tr>
+                            <td>{{ $taxLabel }}</td>
+                            <td class="text-right">
+                                {{ $money($taxAmount) }}
+                            </td>
+                        </tr>
+                    @endif
                 </tbody>
             </table>
 
@@ -390,6 +413,24 @@
                     <div class="total-row">
                         <span class="muted">{{ __('Diskon') }}</span>
                         <strong>-{{ $money($discount) }}</strong>
+                    </div>
+                @endif
+
+                @if($voucherDiscount > 0)
+                    <div class="total-row">
+                        <span class="muted">{{ __('Voucher :p1', ['p1' => $payment->voucher_code]) }}</span>
+                        <strong>-{{ $money($voucherDiscount) }}</strong>
+                    </div>
+                @endif
+
+                @if($taxAmount > 0)
+                    <div class="total-row">
+                        <span class="muted">{{ __('Dasar pengenaan pajak') }}</span>
+                        <strong>{{ $money($grossAmount - $taxAmount) }}</strong>
+                    </div>
+                    <div class="total-row">
+                        <span class="muted">{{ $taxLabel }}</span>
+                        <strong>{{ $money($taxAmount) }}</strong>
                     </div>
                 @endif
 

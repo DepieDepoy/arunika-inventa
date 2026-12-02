@@ -73,6 +73,13 @@ class SubscriptionController extends ApiController
             'billing_cycle' => $p->billing_cycle,
             'duration_months' => $p->duration_months,
             'gross_amount' => (float) $p->gross_amount,
+            // Rincian (transaksi lama: subtotal = null, pajak & voucher = 0).
+            'subtotal_amount' => $p->subtotal_amount !== null ? (float) $p->subtotal_amount : null,
+            'voucher_code' => $p->voucher_code,
+            'voucher_discount' => (float) $p->voucher_discount,
+            'tax_name' => $p->tax_name,
+            'tax_rate' => (float) $p->tax_rate,
+            'tax_amount' => (float) $p->tax_amount,
             'status' => $p->transaction_status,
             'payment_type' => $p->payment_type,
             'created_at' => $this->dateTime($p->created_at),
