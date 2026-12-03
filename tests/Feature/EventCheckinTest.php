@@ -128,6 +128,9 @@ class EventCheckinTest extends TestCase
 
         $roll = fn (array $extra = []) => $as->postJson(route('backoffice.events.draw.roll'), $extra + ['event_id' => $this->event->id, 'prize' => 'Voucher 500rb']);
 
+        $as->getJson(route('backoffice.events.draw.names', ['event_id' => $this->event->id]))->assertOk()->assertJsonCount(2, 'names');
+        $as->getJson(route('backoffice.events.draw.names', ['event_id' => $this->event->id, 'include_all' => 1]))->assertOk()->assertJsonCount(3, 'names');
+
         $first = $roll()->assertOk()->assertJson(['ok' => true, 'winner' => ['prize' => 'Voucher 500rb', 'pool_size' => 2]])->json('winner');
         $this->assertContains($first['name'], ['Peserta 1', 'Peserta 2']);
 
@@ -146,5 +149,7 @@ class EventCheckinTest extends TestCase
 
         $as->get(route('backoffice.events.registrations', ['event' => $this->event->id]))->assertOk()->assertSee('Voucher 500rb');
         $as->get(route('backoffice.events.export', ['event' => $this->event->id]))->assertOk();
+        $as->get(route('backoffice.events.draw.export', ['event' => $this->event->id]))->assertOk()
+            ->assertHeader('content-disposition');
     }
 }

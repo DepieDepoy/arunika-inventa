@@ -93,6 +93,46 @@ class EventDrawController extends Controller
         ]);
     }
 
+    /** Nama peserta untuk gulungan mode manual (berputar sampai tombol Berhenti ditekan). */
+    public function names(Request $request): JsonResponse
+    {
+        $eventId = $request->integer('event_id');
+        $includeAll = $request->boolean('include_all');
+
+        $names = $this->pool($eventId, $includeAll)
+            ->inRandomOrder()->limit(300)->get(['name', 'company_name'])
+            ->map(fn ($r) => ['name' => $r->name, 'company' => $r->company_name])->all();
+
+        return response()->json(['ok' => true, 'names' => $names, 'pool' => $this->poolCounts($eventId)]);
+    }
+
+    /** Laporan pemenang ke Excel. */
+    public function export(Request $request): \Symfony\Component\HttpFoundation\StreamedResponse
+    {
+        $event = Event::query()->findOrFail($request->integer('event'));
+        $rows = EventDraw::query()->with('registration', 'drawnBy:id,name')->where('event_id', $event->id)->orderBy('id')->get();
+
+        $excel = new \App\Services\Reports\SpreadsheetExporter('Vasetra Backoffice', auth('backoffice')->user()?->name);
+        $excel->table('Pemenang', 'Pemenang Undian · ' . $event->title, [
+            ['label' => 'No', 'width' => 6, 'value' => fn ($d) => $rows->search($d) + 1],
+            ['label' => 'Waktu undian', 'type' => 'datetime', 'width' => 18, 'value' => fn ($d) => $d->created_at],
+            ['key' => 'prize', 'label' => 'Hadiah', 'width' => 28],
+            ['label' => 'Status', 'width' => 12, 'value' => fn ($d) => $d->status === 'void' ? 'Hangus' : 'Menang'],
+            ['label' => 'Nama', 'width' => 24, 'value' => fn ($d) => $d->registration?->name],
+            ['label' => 'Perusahaan', 'width' => 30, 'value' => fn ($d) => $d->registration?->company_name],
+            ['label' => 'Jabatan', 'width' => 20, 'value' => fn ($d) => $d->registration?->position],
+            ['label' => 'Email', 'width' => 28, 'value' => fn ($d) => $d->registration?->email],
+            ['label' => 'No. Telp', 'width' => 18, 'value' => fn ($d) => $d->registration?->phone],
+            ['label' => 'Kode tiket', 'width' => 12, 'value' => fn ($d) => $d->registration?->ticket_code],
+            ['label' => 'Jumlah peserta saat diundi', 'width' => 14, 'value' => fn ($d) => $d->pool_size],
+            ['label' => 'Diundi oleh', 'width' => 18, 'value' => fn ($d) => $d->drawnBy?->name],
+        ], $rows, $rows->where('status', 'won')->count() . ' pemenang · ' . $rows->where('status', 'void')->count() . ' hangus');
+
+        BackofficeAudit::log('event.draw_exported', "Export pemenang undian event #{$event->id} ({$event->title})");
+
+        return $excel->download('Vasetra-Pemenang-Undian-' . now()->format('Ymd-His'));
+    }
+
     /** Hanguskan (pemenang tidak ada di tempat) -> hadiah bisa diundi ulang, orang ini tidak ikut lagi. */
     public function void(EventDraw $draw): JsonResponse
     {

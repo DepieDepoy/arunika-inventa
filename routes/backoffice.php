@@ -66,6 +66,8 @@ Route::prefix(config('backoffice.path', 'backoffice'))
             // Undian doorprize (layar untuk TV booth).
             Route::get('/events/draw', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'index'])->name('events.draw');
             Route::post('/events/draw/roll', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'roll'])->middleware('throttle:60,1')->name('events.draw.roll');
+            Route::get('/events/draw/names', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'names'])->name('events.draw.names');
+            Route::get('/events/draw/export', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'export'])->name('events.draw.export');
             Route::post('/events/draw/{draw}/void', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'void'])->whereNumber('draw')->name('events.draw.void');
             Route::post('/events/registrations/{registration}/delete', [EventController::class, 'destroyRegistration'])->whereNumber('registration')->name('events.registrations.destroy');
 

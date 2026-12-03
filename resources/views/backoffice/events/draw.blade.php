@@ -41,6 +41,10 @@
           background:linear-gradient(135deg, var(--gold), #f59e0b); box-shadow:0 12px 30px -10px rgba(251,191,36,.6); }
     .go:disabled { opacity:.5; cursor:not-allowed; }
     .opt { font-size:.85rem; opacity:.85; display:flex; gap:6px; align-items:center; }
+    .sel { font:inherit; font-size:.85rem; padding:6px 8px; border-radius:10px; border:0; color:#0b2447; }
+    .go.stop { background:linear-gradient(135deg, #f87171, #dc2626); color:#fff; animation:pulse 1s infinite; }
+    @keyframes pulse { 50% { transform:scale(1.04); } }
+    .side .xls { display:inline-flex; gap:6px; align-items:center; margin-bottom:14px; color:#fff; text-decoration:none; font-size:.8rem; border:1px solid rgba(255,255,255,.3); border-radius:10px; padding:6px 10px; }
     .pool { margin-top:12px; font-size:.85rem; opacity:.7; }
     .err { margin-top:10px; color:#fecaca; font-weight:700; min-height:1.2em; }
     .side { background:rgba(0,0,0,.25); border-left:1px solid rgba(255,255,255,.1); padding:24px 18px; overflow-y:auto; }
@@ -89,6 +93,17 @@
                 <input type="text" id="prize" list="prizeList" maxlength="150" placeholder="Nama hadiah, mis. Voucher Rp500.000">
                 <datalist id="prizeList">@foreach($prizes as $p)<option value="{{ $p }}">@endforeach</datalist>
                 <button type="button" class="go" id="btnGo"><i class="bi bi-shuffle"></i> Mulai undian</button>
+            </div>
+            <div class="controls" style="margin-top:12px">
+                <label class="opt">Mode
+                    <select id="mode" class="sel">
+                        <option value="manual">Manual: Mulai → Berhenti</option>
+                        <option value="auto">Otomatis berhenti</option>
+                    </select>
+                </label>
+                <label class="opt" id="durWrap">Durasi
+                    <input type="number" id="duration" class="sel" min="2" max="60" value="6" style="width:70px"> detik
+                </label>
                 <label class="opt"><input type="checkbox" id="includeAll"> Ikutkan yang belum check-in</label>
             </div>
             <div class="pool" id="pool"></div>
@@ -98,6 +113,7 @@
 
     <aside class="side">
         <h3><i class="bi bi-trophy-fill"></i> Pemenang</h3>
+        <a class="xls" href="{{ route('backoffice.events.draw.export', ['event' => $event->id]) }}"><i class="bi bi-file-earmark-excel"></i> Export Excel</a>
         <div id="winners"></div>
     </aside>
 </div>
@@ -148,20 +164,35 @@
     });
 
     // ---------- animasi gulungan nama ----------
-    function spin(reel, winner) {
+    const namesUrl = @json(route('backoffice.events.draw.names'));
+    let loopTimer = null, loopNames = [], loopIdx = 0, waitingStop = false;
+
+    function showName(n) {
+        $('name').textContent = n.name;
+        $('company').textContent = n.company;
+    }
+
+    // Berputar terus dengan kecepatan tetap (mode manual, sampai tombol Berhenti).
+    function startLoop(names) {
+        loopNames = names; loopIdx = 0;
+        $('reel').classList.add('spin');
+        loopTimer = setInterval(() => showName(loopNames[loopIdx++ % loopNames.length]), 55);
+    }
+    function stopLoop() { clearInterval(loopTimer); loopTimer = null; }
+
+    // Melambat selama `total` ms lalu berhenti di pemenang.
+    function spin(reel, winner, total) {
         return new Promise(resolve => {
             const names = reel.length ? reel : [{ name: winner.name, company: winner.company }];
-            const total = 4200, start = performance.now();
-            let i = 0, last = 0;
+            const start = performance.now();
+            let i = loopIdx, last = 0;
             $('reel').classList.add('spin');
             (function tick(now) {
                 const t = Math.min(1, (now - start) / total);
-                const interval = 45 + Math.pow(t, 3) * 380; // makin lama makin pelan
+                const interval = 55 + Math.pow(t, 3) * 420; // makin lama makin pelan
                 if (now - last >= interval) {
                     last = now;
-                    const n = names[i++ % names.length];
-                    $('name').textContent = n.name;
-                    $('company').textContent = n.company;
+                    showName(names[i++ % names.length]);
                 }
                 if (t < 1) requestAnimationFrame(tick);
                 else {
@@ -174,39 +205,99 @@
         });
     }
 
-    $('btnGo').addEventListener('click', function () {
-        if (spinning) return;
-        const prize = $('prize').value.trim();
-        $('err').textContent = '';
-        if (!prize) { $('err').textContent = 'Isi nama hadiah dulu.'; $('prize').focus(); return; }
+    function setButton(state) {
+        const b = $('btnGo');
+        b.classList.toggle('stop', state === 'stop');
+        b.disabled = state === 'busy';
+        b.innerHTML = state === 'stop' ? '<i class="bi bi-stop-fill"></i> Berhenti!' : '<i class="bi bi-shuffle"></i> Mulai undian';
+    }
 
-        spinning = true;
-        $('btnGo').disabled = true;
-        $('congrats').textContent = '';
-        $('reel').classList.remove('win');
-        $('prizeLabel').textContent = prize;
+    function fail(msg) {
+        stopLoop();
+        $('reel').classList.remove('spin');
+        $('err').textContent = msg;
+        spinning = false; waitingStop = false;
+        setButton('idle');
+        renderPool();
+    }
 
-        post(rollUrl, { event_id: eventId, prize: prize, include_all: $('includeAll').checked }).then(res => {
-            if (!res.j.ok) {
-                $('err').textContent = res.j.message || (res.j.errors ? Object.values(res.j.errors)[0][0] : 'Undian gagal.');
-                return;
-            }
+    // Undi di server lalu animasi berhenti di pemenang.
+    function rollAndLand(prize, slowdownMs) {
+        setButton('busy');
+        return post(rollUrl, { event_id: eventId, prize: prize, include_all: $('includeAll').checked }).then(res => {
+            if (!res.j.ok) return fail(res.j.message || (res.j.errors ? Object.values(res.j.errors)[0][0] : 'Undian gagal.'));
             pool = res.j.pool;
-            return spin(res.j.reel, res.j.winner).then(() => {
+            const reel = loopNames.length ? loopNames : res.j.reel;
+            stopLoop();
+            return spin(reel, res.j.winner, slowdownMs).then(() => {
                 $('reel').classList.add('win');
                 $('congrats').textContent = '🎉 Selamat! Pemenang ' + res.j.winner.prize;
                 confetti();
                 winners.unshift(res.j.winner);
                 renderWinners();
+                spinning = false; waitingStop = false;
+                setButton('idle');
+                renderPool();
             });
-        }).catch(() => {
-            $('err').textContent = 'Gagal terhubung. Periksa koneksi lalu coba lagi.';
-        }).finally(() => {
-            spinning = false;
-            $('btnGo').disabled = false;
-            renderPool();
-        });
+        }).catch(() => fail('Gagal terhubung. Periksa koneksi lalu coba lagi.'));
+    }
+
+    $('btnGo').addEventListener('click', function () {
+        // Mode manual: klik kedua = Berhenti.
+        if (waitingStop) {
+            waitingStop = false;
+            rollAndLand($('prize').value.trim(), 2600);
+            return;
+        }
+        if (spinning) return;
+
+        const prize = $('prize').value.trim();
+        $('err').textContent = '';
+        if (!prize) { $('err').textContent = 'Isi nama hadiah dulu.'; $('prize').focus(); return; }
+
+        spinning = true;
+        loopNames = [];
+        $('congrats').textContent = '';
+        $('reel').classList.remove('win');
+        $('prizeLabel').textContent = prize;
+
+        if ($('mode').value === 'auto') {
+            const secs = Math.max(2, Math.min(60, Number($('duration').value) || 6));
+            setButton('busy');
+            // Putar cepat dulu, lalu melambat ±40% waktu terakhir.
+            fetch(namesUrl + '?event_id=' + eventId + '&include_all=' + ($('includeAll').checked ? 1 : 0), { headers: { 'Accept': 'application/json' } })
+                .then(r => r.json()).then(j => {
+                    if (!j.names || !j.names.length) return fail('Tidak ada peserta yang bisa diundi.');
+                    startLoop(j.names);
+                    setTimeout(() => rollAndLand(prize, secs * 400), secs * 600);
+                }).catch(() => fail('Gagal terhubung. Periksa koneksi lalu coba lagi.'));
+            return;
+        }
+
+        // Manual: berputar terus sampai Berhenti.
+        setButton('busy');
+        fetch(namesUrl + '?event_id=' + eventId + '&include_all=' + ($('includeAll').checked ? 1 : 0), { headers: { 'Accept': 'application/json' } })
+            .then(r => r.json()).then(j => {
+                if (!j.names || !j.names.length) return fail($('includeAll').checked ? 'Tidak ada peserta tersisa.' : 'Belum ada peserta yang check-in (atau semua sudah diundi). Centang "Ikutkan yang belum check-in" bila perlu.');
+                startLoop(j.names);
+                waitingStop = true;
+                setButton('stop');
+            }).catch(() => fail('Gagal terhubung. Periksa koneksi lalu coba lagi.'));
     });
+
+    // Pengaturan diingat di perangkat ini.
+    try {
+        const saved = JSON.parse(localStorage.getItem('vsDrawSettings') || '{}');
+        if (saved.mode) $('mode').value = saved.mode;
+        if (saved.duration) $('duration').value = saved.duration;
+    } catch (e) {}
+    function saveSettings() {
+        $('durWrap').style.display = $('mode').value === 'auto' ? '' : 'none';
+        try { localStorage.setItem('vsDrawSettings', JSON.stringify({ mode: $('mode').value, duration: $('duration').value })); } catch (e) {}
+    }
+    $('mode').addEventListener('change', saveSettings);
+    $('duration').addEventListener('change', saveSettings);
+    saveSettings();
 
     $('includeAll').addEventListener('change', renderPool);
     document.addEventListener('keydown', e => {
