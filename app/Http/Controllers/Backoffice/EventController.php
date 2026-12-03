@@ -79,7 +79,7 @@ class EventController extends Controller
     public function registrations(Request $request): View
     {
         $filters = $this->filters($request);
-        $registrations = $this->query($filters)->with('event:id,title')->latest('id')->paginate(25)->withQueryString();
+        $registrations = $this->query($filters)->with('event:id,title', 'checkedInBy:id,name', 'draw')->latest('id')->paginate(25)->withQueryString();
 
         // Email yang sama boleh ikut beberapa event: hitung jumlah event per email di halaman ini.
         $eventsPerEmail = EventRegistration::query()
@@ -100,7 +100,7 @@ class EventController extends Controller
     public function export(Request $request): StreamedResponse
     {
         $filters = $this->filters($request);
-        $rows = $this->query($filters)->with('event:id,title')->latest('id')->limit(20000)->get();
+        $rows = $this->query($filters)->with('event:id,title', 'checkedInBy:id,name', 'leadBy:id,name', 'draw')->latest('id')->limit(20000)->get();
         $event = $filters['event'] ? Event::find($filters['event']) : null;
 
         $excel = new SpreadsheetExporter('Vasetra Backoffice', auth('backoffice')->user()?->name);
@@ -113,6 +113,14 @@ class EventController extends Controller
             ['key' => 'address', 'label' => 'Alamat', 'width' => 40],
             ['key' => 'email', 'label' => 'Email', 'width' => 30],
             ['key' => 'phone', 'label' => 'No. Telp', 'width' => 18],
+            ['key' => 'ticket_code', 'label' => 'Kode tiket', 'width' => 12],
+            ['label' => 'Hadir', 'width' => 8, 'value' => fn ($r) => $r->checked_in_at ? 'Ya' : 'Belum'],
+            ['label' => 'Waktu check-in', 'type' => 'datetime', 'width' => 18, 'value' => fn ($r) => $r->checked_in_at],
+            ['label' => 'Petugas check-in', 'width' => 18, 'value' => fn ($r) => $r->checkedInBy?->name],
+            ['label' => 'Lead', 'width' => 9, 'value' => fn ($r) => $r->lead_status ? EventRegistration::LEADS[$r->lead_status]['label'] : ''],
+            ['key' => 'sales_note', 'label' => 'Catatan sales', 'width' => 40],
+            ['label' => 'Dinilai oleh', 'width' => 18, 'value' => fn ($r) => $r->leadBy?->name],
+            ['label' => 'Hadiah undian', 'width' => 24, 'value' => fn ($r) => $r->draw ? $r->draw->prize . ($r->draw->status === 'void' ? ' (hangus)' : '') : ''],
         ], $rows, ($filters['q'] !== '' ? 'Pencarian "' . $filters['q'] . '" · ' : '') . $rows->count() . ' pendaftar');
 
         BackofficeAudit::log('event.exported', 'Export pendaftar event' . ($event ? " ({$event->title})" : ' (semua event)') . ": {$rows->count()} baris");
@@ -149,6 +157,8 @@ class EventController extends Controller
         return [
             'event' => $request->integer('event') ?: null,
             'q' => trim((string) $request->query('q', '')),
+            'status' => in_array($request->query('status'), ['hadir', 'belum'], true) ? $request->query('status') : null,
+            'lead' => array_key_exists((string) $request->query('lead'), EventRegistration::LEADS) ? (string) $request->query('lead') : null,
         ];
     }
 
@@ -156,6 +166,9 @@ class EventController extends Controller
     {
         return EventRegistration::query()
             ->when($filters['event'], fn ($q, $id) => $q->where('event_id', $id))
+            ->when(($filters['status'] ?? null) === 'hadir', fn ($q) => $q->whereNotNull('checked_in_at'))
+            ->when(($filters['status'] ?? null) === 'belum', fn ($q) => $q->whereNull('checked_in_at'))
+            ->when($filters['lead'] ?? null, fn ($q, $lead) => $q->where('lead_status', $lead))
             ->when($filters['q'] !== '', function ($q) use ($filters) {
                 $like = '%' . addcslashes($filters['q'], '%_\\') . '%';
                 $q->where(fn ($w) => $w->where('name', 'like', $like)
@@ -163,7 +176,9 @@ class EventController extends Controller
                     ->orWhere('position', 'like', $like)
                     ->orWhere('email', 'like', $like)
                     ->orWhere('phone', 'like', $like)
-                    ->orWhere('address', 'like', $like));
+                    ->orWhere('address', 'like', $like)
+                    ->orWhere('ticket_code', 'like', $like)
+                    ->orWhere('sales_note', 'like', $like));
             });
     }
 }

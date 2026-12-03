@@ -21,6 +21,8 @@ Route::get('/en', LandingController::class)->defaults('locale', 'en')->middlewar
 // Registrasi pengunjung booth event (mis. HR Expo). Event dibuka/ditutup dari Backoffice > Event.
 Route::get('/event', [EventRegistrationController::class, 'show'])->name('event.show');
 Route::post('/event', [EventRegistrationController::class, 'store'])->middleware('throttle:event-register')->name('event.store');
+Route::get('/event/tiket/{token}', [EventRegistrationController::class, 'ticket'])->where('token', '[A-Za-z0-9]{20,40}')->middleware('throttle:60,1')->name('event.ticket');
+Route::get('/en/event/ticket/{token}', [EventRegistrationController::class, 'ticket'])->where('token', '[A-Za-z0-9]{20,40}')->middleware('throttle:60,1')->defaults('locale', 'en')->name('event.ticket.en');
 Route::get('/en/event', [EventRegistrationController::class, 'show'])->defaults('locale', 'en')->name('event.show.en');
 Route::post('/en/event', [EventRegistrationController::class, 'store'])->defaults('locale', 'en')->middleware('throttle:event-register')->name('event.store.en');
 

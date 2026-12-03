@@ -57,6 +57,16 @@ Route::prefix(config('backoffice.path', 'backoffice'))
             Route::post('/events/{event}/delete', [EventController::class, 'destroy'])->whereNumber('event')->name('events.destroy');
             Route::get('/events/registrations', [EventController::class, 'registrations'])->name('events.registrations');
             Route::get('/events/registrations/export', [EventController::class, 'export'])->name('events.export');
+            // Check-in booth: scan QR tiket pengunjung, label lead & catatan sales, poster QR /event.
+            Route::get('/events/checkin', [\App\Http\Controllers\Backoffice\EventCheckinController::class, 'index'])->name('events.checkin');
+            Route::post('/events/checkin/scan', [\App\Http\Controllers\Backoffice\EventCheckinController::class, 'scan'])->middleware('throttle:120,1')->name('events.checkin.scan');
+            Route::post('/events/checkin/{registration}/undo', [\App\Http\Controllers\Backoffice\EventCheckinController::class, 'undo'])->whereNumber('registration')->name('events.checkin.undo');
+            Route::post('/events/checkin/{registration}/lead', [\App\Http\Controllers\Backoffice\EventCheckinController::class, 'lead'])->whereNumber('registration')->name('events.checkin.lead');
+            Route::get('/events/{event}/poster', [\App\Http\Controllers\Backoffice\EventCheckinController::class, 'poster'])->whereNumber('event')->name('events.poster');
+            // Undian doorprize (layar untuk TV booth).
+            Route::get('/events/draw', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'index'])->name('events.draw');
+            Route::post('/events/draw/roll', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'roll'])->middleware('throttle:60,1')->name('events.draw.roll');
+            Route::post('/events/draw/{draw}/void', [\App\Http\Controllers\Backoffice\EventDrawController::class, 'void'])->whereNumber('draw')->name('events.draw.void');
             Route::post('/events/registrations/{registration}/delete', [EventController::class, 'destroyRegistration'])->whereNumber('registration')->name('events.registrations.destroy');
 
             // Khusus Super Admin.

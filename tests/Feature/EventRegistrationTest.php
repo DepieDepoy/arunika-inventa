@@ -64,7 +64,8 @@ class EventRegistrationTest extends TestCase
         $this->get('/event')->assertOk()->assertSee('HR Expo 2026')->assertSee('Booth A17')->assertSee('9–10 Des 2026');
         $this->get('/en/event')->assertOk()->assertSee('Visitor details');
 
-        $this->post('/event', $this->payload())->assertRedirect('/event')->assertSessionHas('registered', 'Sari Wulandari');
+        // Perangkat booth (/event?mode=booth): kembali ke form kosong.
+        $this->post('/event', $this->payload(['kiosk' => 1]))->assertRedirect('/event?mode=booth')->assertSessionHas('registered', 'Sari Wulandari');
         $this->assertDatabaseHas('event_registrations', ['event_id' => $event->id, 'email' => 'sari@contoh.co.id']);
 
         // Email sama (beda huruf besar/kecil) di event yang sama ditolak.

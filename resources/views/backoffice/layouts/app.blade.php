@@ -73,6 +73,8 @@
             @if($openEvent)<span class="ms-auto badge rounded-pill" style="background:#10b981">Buka</span>@endif
         </a>
         <a href="{{ route('backoffice.events.registrations') }}" class="{{ request()->routeIs('backoffice.events.registrations', 'backoffice.events.export') ? 'active' : '' }}"><i class="bi bi-person-lines-fill"></i> Pendaftar event</a>
+        <a href="{{ route('backoffice.events.checkin') }}" class="{{ request()->routeIs('backoffice.events.checkin*') ? 'active' : '' }}"><i class="bi bi-qr-code-scan"></i> Check-in booth</a>
+        <a href="{{ route('backoffice.events.draw') }}" target="_blank"><i class="bi bi-trophy"></i> Undian doorprize <i class="bi bi-box-arrow-up-right ms-auto small opacity-50"></i></a>
         @if($me?->isSuperAdmin())
             <div class="grp">Tim Vasetra</div>
             <a href="{{ route('backoffice.staff.index') }}" class="{{ request()->routeIs('backoffice.staff.*') ? 'active' : '' }}"><i class="bi bi-people"></i> Pegawai</a>

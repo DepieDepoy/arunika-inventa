@@ -28,7 +28,9 @@
                 <span class="cms-badge"><i class="bi bi-calendar2-week"></i> Marketing</span>
                 <h4 class="mb-1 mt-2">Event &amp; form pendaftaran booth</h4>
                 <div class="text-muted small" style="max-width:640px">
-                    Pengunjung booth mengisi form di <a href="{{ $publicUrl }}" target="_blank">{{ $publicUrl }}</a>.
+                    Pengunjung scan <b>poster QR</b> lalu mengisi form di HP sendiri (<a href="{{ $publicUrl }}" target="_blank">{{ $publicUrl }}</a>) dan mendapat
+                    <b>tiket QR</b> (juga dikirim ke email). Tim memindai tiket di menu <a href="{{ route('backoffice.events.checkin') }}">Check-in booth</a>.
+                    Untuk laptop/tablet di booth, buka <a href="{{ $publicUrl }}?mode=booth" target="_blank">/event?mode=booth</a> (form kembali kosong setelah berhasil).
                     Judul event otomatis diambil dari event yang <b>dibuka</b> di bawah — hanya satu event yang bisa dibuka sekaligus.
                     Bila tidak ada yang dibuka, halaman itu menampilkan "belum tersedia". Satu email hanya bisa mendaftar sekali per event.
                 </div>
@@ -87,6 +89,9 @@
                             <button class="btn btn-sm btn-success"><i class="bi bi-play-circle me-1"></i> Buka pendaftaran</button>
                         @endif
                     </form>
+                    <a href="{{ route('backoffice.events.checkin', ['event' => $ev->id]) }}" class="btn btn-sm btn-primary"><i class="bi bi-qr-code-scan me-1"></i> Check-in</a>
+                    <a href="{{ route('backoffice.events.poster', $ev->id) }}" target="_blank" class="btn btn-sm btn-outline-primary"><i class="bi bi-printer me-1"></i> Poster QR</a>
+                    <a href="{{ route('backoffice.events.draw', ['event' => $ev->id]) }}" target="_blank" class="btn btn-sm btn-outline-warning"><i class="bi bi-trophy me-1"></i> Undian</a>
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" data-bs-target="#edit-{{ $ev->id }}"><i class="bi bi-pencil"></i> Edit</button>
                     @if($ev->registrations_count === 0)
                         <form method="POST" action="{{ route('backoffice.events.destroy', $ev->id) }}" class="m-0 js-delete" data-title="{{ $ev->title }}">

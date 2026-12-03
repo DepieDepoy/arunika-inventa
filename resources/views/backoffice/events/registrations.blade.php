@@ -4,7 +4,11 @@
 
 @section('content')
 @include('backoffice.partials.style')
-@php $selected = $filters['event'] ? $events->firstWhere('id', $filters['event']) : null; @endphp
+@php
+    $selected = $filters['event'] ? $events->firstWhere('id', $filters['event']) : null;
+    $keep = array_filter(['event' => $selected?->id, 'q' => $filters['q'], 'status' => $filters['status'], 'lead' => $filters['lead']]);
+    $leads = \App\Models\EventRegistration::LEADS;
+@endphp
 
 <div class="container-xxl flex-grow-1 container-p-y">
     <div class="cms-card p-3 p-md-4 mb-4">
@@ -23,13 +27,22 @@
 
         <form method="GET" class="d-flex gap-2 flex-wrap mt-3">
             @if($selected)<input type="hidden" name="event" value="{{ $selected->id }}">@endif
+            <select name="status" class="form-select" style="max-width:150px" onchange="this.form.submit()">
+                <option value="">Semua status</option>
+                <option value="hadir" @selected($filters['status'] === 'hadir')>Sudah hadir</option>
+                <option value="belum" @selected($filters['status'] === 'belum')>Belum hadir</option>
+            </select>
+            <select name="lead" class="form-select" style="max-width:140px" onchange="this.form.submit()">
+                <option value="">Semua lead</option>
+                @foreach($leads as $k => $l)<option value="{{ $k }}" @selected($filters['lead'] === $k)>{{ $l['icon'] }} {{ $l['label'] }}</option>@endforeach
+            </select>
             <div class="input-group" style="max-width:420px">
                 <span class="input-group-text"><i class="bi bi-search"></i></span>
-                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Cari email, nama, perusahaan, jabatan, telp, alamat">
+                <input type="search" name="q" value="{{ $filters['q'] }}" class="form-control" placeholder="Cari email, nama, perusahaan, kode tiket, catatan…">
             </div>
             <button class="btn btn-primary">Cari</button>
-            @if($filters['q'] !== '')<a href="{{ route('backoffice.events.registrations', array_filter(['event' => $selected?->id])) }}" class="btn btn-outline-secondary">Reset</a>@endif
-            <a href="{{ route('backoffice.events.export', array_filter(['event' => $selected?->id, 'q' => $filters['q']])) }}" class="btn btn-outline-success ms-md-auto"><i class="bi bi-file-earmark-excel me-1"></i> Export Excel</a>
+            @if($filters['q'] !== '' || $filters['status'] || $filters['lead'])<a href="{{ route('backoffice.events.registrations', array_filter(['event' => $selected?->id])) }}" class="btn btn-outline-secondary">Reset</a>@endif
+            <a href="{{ route('backoffice.events.export', $keep) }}" class="btn btn-outline-success ms-md-auto"><i class="bi bi-file-earmark-excel me-1"></i> Export Excel</a>
         </form>
     </div>
 
@@ -38,7 +51,7 @@
     <div class="cms-card">
         <div class="table-responsive">
             <table class="table align-middle mb-0">
-                <thead><tr class="small text-muted text-uppercase"><th>Waktu daftar</th><th>Nama &amp; jabatan</th><th>Perusahaan &amp; alamat</th><th>Kontak</th>@if(!$selected)<th>Event</th>@endif<th></th></tr></thead>
+                <thead><tr class="small text-muted text-uppercase"><th>Waktu daftar</th><th>Nama &amp; jabatan</th><th>Perusahaan &amp; alamat</th><th>Kontak</th><th>Kehadiran &amp; lead</th>@if(!$selected)<th>Event</th>@endif<th></th></tr></thead>
                 <tbody>
                     @forelse($registrations as $r)
                         <tr>
@@ -54,6 +67,20 @@
                                 @php $wa = preg_replace('/\D+/', '', (string) $r->phone); $wa = str_starts_with($wa, '0') ? '62' . substr($wa, 1) : $wa; @endphp
                                 <a href="https://wa.me/{{ $wa }}" target="_blank" rel="noopener" title="Chat WhatsApp">{{ $r->phone }} <i class="bi bi-whatsapp text-success"></i></a>
                             </td>
+                            <td class="small" style="max-width:240px">
+                                <span class="text-muted">{{ $r->ticket_code }}</span><br>
+                                @if($r->checked_in_at)
+                                    <span class="cms-chip" style="background:#dcfce7;color:#166534"><i class="bi bi-patch-check-fill"></i> Hadir {{ $r->checked_in_at->format('d/m H:i') }}</span>
+                                    @if($r->checkedInBy)<span class="text-muted d-block">oleh {{ $r->checkedInBy->name }}</span>@endif
+                                @else
+                                    <span class="cms-chip">Belum hadir</span>
+                                @endif
+                                @if($r->lead_status)
+                                    <div class="mt-1"><b style="color:{{ $leads[$r->lead_status]['color'] }}">{{ $leads[$r->lead_status]['icon'] }} {{ $leads[$r->lead_status]['label'] }}</b></div>
+                                @endif
+                                @if($r->draw)<div class="mt-1"><i class="bi bi-trophy-fill" style="color:#f59e0b"></i> {{ $r->draw->prize }}@if($r->draw->status === 'void') <span class="text-muted">(hangus)</span>@endif</div>@endif
+                                @if($r->sales_note)<div class="text-muted" style="white-space:pre-line">{{ \Illuminate\Support\Str::limit($r->sales_note, 160) }}</div>@endif
+                            </td>
                             @if(!$selected)<td class="small"><span class="cms-chip">{{ $r->event?->title }}</span></td>@endif
                             <td class="text-end">
                                 <form method="POST" action="{{ route('backoffice.events.registrations.destroy', $r->id) }}" class="m-0 js-del" data-name="{{ $r->name }}">
@@ -63,7 +90,7 @@
                             </td>
                         </tr>
                     @empty
-                        <tr><td colspan="6" class="text-center text-muted py-5">{{ $filters['q'] !== '' ? 'Tidak ada pendaftar yang cocok dengan pencarian.' : 'Belum ada pendaftar.' }}</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-5">{{ $filters['q'] !== '' ? 'Tidak ada pendaftar yang cocok dengan pencarian.' : 'Belum ada pendaftar.' }}</td></tr>
                     @endforelse
                 </tbody>
             </table>

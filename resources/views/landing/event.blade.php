@@ -1,13 +1,15 @@
 {{--
     Form pendaftaran pengunjung booth (/event, /en/event).
-    Variabel: $locale, $event (event yang dibuka, atau null), $upcoming (event mendatang yang belum dibuka).
-    Dirancang untuk tablet/laptop di booth: input besar, tanpa isian otomatis browser
-    (perangkat dipakai bergantian), dan kembali ke form kosong otomatis setelah berhasil.
+    Variabel: $locale, $event (event yang dibuka, atau null), $upcoming (event mendatang yang belum dibuka), $kiosk.
+    - Pengunjung scan QR poster & isi di HP sendiri -> diarahkan ke halaman tiket QR.
+    - Perangkat booth (/event?mode=booth): input besar, tanpa isian otomatis browser
+      (perangkat dipakai bergantian), dan kembali ke form kosong otomatis setelah berhasil.
 --}}
 @php
     $en = $locale === 'en';
     $t = fn (string $id, string $eng) => $en ? $eng : $id;
-    $selfUrl = route($en ? 'event.show.en' : 'event.show');
+    $kiosk = $kiosk ?? false;
+    $selfUrl = route($en ? 'event.show.en' : 'event.show', $kiosk ? ['mode' => 'booth'] : []);
     $otherUrl = route($en ? 'event.show' : 'event.show.en');
     $registered = session()->has('registered');
     $info = $event ?? $upcoming;
@@ -229,6 +231,9 @@
                         @else
                             <p>Pendaftaran Anda di <b>{{ $event->title }}</b> sudah kami terima. Tim Vasetra akan segera menghubungi Anda.</p>
                         @endif
+                        @if(session('ticket_code'))
+                            <p>{{ $t('Kode tiket', 'Ticket code') }}: <b style="letter-spacing:.08em">{{ session('ticket_code') }}</b> · {{ $t('tiket QR juga dikirim ke email.', 'the QR ticket was also sent by email.') }}</p>
+                        @endif
                         <div class="bar"><span style="animation-duration:10s"></span></div>
                         <div class="tiny">{{ $t('Form kosong untuk pengunjung berikutnya akan muncul otomatis', 'A blank form for the next visitor will appear automatically') }}</div>
                         <a class="btn" href="{{ $selfUrl }}"><i class="bi bi-person-plus"></i> {{ $t('Daftarkan pengunjung berikutnya', 'Register next visitor') }}</a>
@@ -241,6 +246,7 @@
 
                     <form method="POST" action="{{ route($en ? 'event.store.en' : 'event.store') }}" id="regForm" autocomplete="off" novalidate>
                         @csrf
+                        @if($kiosk)<input type="hidden" name="kiosk" value="1">@endif
                         {!! \App\Support\BotGuard::fields(false) !!}
 
                         @php
