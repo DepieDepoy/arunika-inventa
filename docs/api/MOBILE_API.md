@@ -702,7 +702,7 @@ Unduhan berupa file biner (bukan JSON) — simpan lalu buka dengan `open_filex` 
 | Method | Path | Permission | Keterangan |
 |---|---|---|---|
 | GET | `/branches` | login | Daftar cabang aktif (`?include_inactive=1` untuk semua) + `quota` `{used, max (null = tanpa batas), remaining, can_add, plan}` + `my_branch_id` + `multi_branch`. Tiap cabang: `service_branch_id`, `effective_service_branch_id`, `has_technicians` |
-| POST | `/branches` | branch.create | `branch_name`*, `address`, `phone`, `pic_name`, `status` (0/1), `service_branch_id` (opsional; kosong = otomatis). Kuota penuh → **422 `PLAN_LIMIT_REACHED`** (tampilkan `message` + ajakan upgrade di web) |
+| POST | `/branches` | branch.create | `branch_name`*, `address`, `phone`, `pic_name`, `status` (0/1), `service_branch_id` (opsional; kosong = otomatis: teknisi cabang sendiri → teknisi PT induk → Kantor Pusat; `"self"` atau id cabang itu sendiri = selalu teknisi cabang/PT itu sendiri). Kuota penuh → **422 `PLAN_LIMIT_REACHED`** (tampilkan `message` + ajakan upgrade di web) |
 | PUT | `/branches/{id}` | branch.edit | body sama. Kantor Pusat tidak bisa dinonaktifkan |
 | DELETE | `/branches/{id}` | branch.delete | **422 `IN_USE`** bila masih ada aset / user / mutasi tertunda. Kantor Pusat tidak bisa dihapus |
 | GET | `/branch-transfers?status=sent\|received\|cancelled&q=&page=` | branch.transfer \| branch.receive | `data.transfers[]`, `data.counts`, `data.incoming_pending` (badge "perlu diterima") |

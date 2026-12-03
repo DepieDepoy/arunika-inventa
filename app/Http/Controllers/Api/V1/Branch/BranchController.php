@@ -113,7 +113,7 @@ class BranchController extends ApiController
             'phone' => ['nullable', 'string', 'max:30'],
             'pic_name' => ['nullable', 'string', 'max:150'],
             'status' => ['nullable', 'in:0,1'],
-            'service_branch_id' => ['nullable', 'integer'],
+            'service_branch_id' => ['nullable', 'regex:/^(self|\d+)$/'],
             // Multi-PT (Enterprise).
             'is_entity' => ['nullable', 'boolean'],
             'legal_name' => ['nullable', 'string', 'max:200'],

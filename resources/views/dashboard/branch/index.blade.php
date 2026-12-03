@@ -191,7 +191,8 @@
                         <div class="col-12 mb-3">
                             <label class="form-label">{{ __('Maintenance ditangani oleh') }}</label>
                             <select name="service_branch_id" id="f_service_branch_id" class="form-select">
-                                <option value="">{{ __('Otomatis — teknisi cabang ini; bila belum ada teknisi, teknisi Kantor Pusat') }}</option>
+                                <option value="">{{ __('Otomatis — teknisi cabang ini; bila belum ada: teknisi PT induk, lalu Kantor Pusat') }}</option>
+                                <option value="self">{{ __('Teknisi cabang / PT ini sendiri') }}</option>
                                 @foreach($branches->where('status', 1) as $opt)
                                     <option value="{{ $opt->id }}">{{ __('Teknisi :p1', ['p1' => $opt->label()]) }}</option>
                                 @endforeach
@@ -317,7 +318,7 @@
             $('#f_phone').val(b.phone);
             $('#f_address').val(b.address);
             $('#f_status').val(String(b.status)).prop('disabled', !!b.is_head_office);
-            $('#f_service_branch_id').val(b.service_branch_id ? String(b.service_branch_id) : '');
+            $('#f_service_branch_id').val(b.service_branch_id ? (Number(b.service_branch_id) === Number(b.id) ? 'self' : String(b.service_branch_id)) : '');
             $('#f_service_branch_id option').prop('disabled', false).filter('[value="' + b.id + '"]').prop('disabled', true);
             $('#f_kind_entity').prop('checked', !!b.is_entity);
             $('#f_kind_branch').prop('checked', !b.is_entity);

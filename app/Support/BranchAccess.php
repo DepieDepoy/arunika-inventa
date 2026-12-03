@@ -552,9 +552,10 @@ final class BranchAccess
 
     /**
      * Peta cabang => cabang pelayan maintenance.
-     *  1. service_branch_id bila diatur di data cabang;
+     *  1. service_branch_id bila diatur di data cabang (boleh dirinya sendiri);
      *  2. cabang sendiri bila punya teknisi aktif;
-     *  3. selain itu Kantor Pusat.
+     *  3. Multi-PT: kantor induk PT-nya bila punya teknisi aktif;
+     *  4. selain itu Kantor Pusat.
      *
      * @return array<int, int>
      */
@@ -568,10 +569,30 @@ final class BranchAccess
         $withTechnicians = array_flip(self::branchesWithTechnicians($companyId));
         $map = [];
 
-        foreach (Branch::query()->where('company_id', $companyId)->get(['id', 'service_branch_id']) as $branch) {
+        $all = Branch::query()->where('company_id', $companyId)->get(['id', 'service_branch_id', 'parent_id', 'is_entity', 'is_head_office'])->keyBy('id');
+
+        // Kantor induk PT (is_entity) terdekat di atas cabang; null bila holding.
+        $entityOf = function (Branch $branch) use ($all): ?int {
+            $node = $branch;
+            for ($i = 0; $node && $i < 50; $i++) {
+                if ($node->is_head_office) {
+                    return null;
+                }
+                if ($node->is_entity) {
+                    return (int) $node->id;
+                }
+                $node = $node->parent_id ? ($all[$node->parent_id] ?? null) : null;
+            }
+
+            return null;
+        };
+
+        foreach ($all as $branch) {
+            $entityId = $entityOf($branch);
             $map[(int) $branch->id] = match (true) {
                 $branch->service_branch_id !== null => (int) $branch->service_branch_id,
                 isset($withTechnicians[(int) $branch->id]) => (int) $branch->id,
+                $entityId !== null && isset($withTechnicians[$entityId]) => $entityId,
                 default => $hq,
             };
         }

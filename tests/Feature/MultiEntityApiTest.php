@@ -230,4 +230,43 @@ class MultiEntityApiTest extends TestCase
         $this->assertSame(['screen' => 'asset_request', 'id' => 77], $targets['asset_request']);
         $this->assertSame(['screen' => 'approvals', 'id' => null], $targets['asset_disposal_request']);
     }
+
+    /** Maintenance otomatis: teknisi cabang sendiri → teknisi PT induk → Kantor Pusat; bisa juga "sendiri". */
+    public function test_service_branch_falls_back_to_parent_entity_and_allows_self(): void
+    {
+        $map = function () {
+            BranchAccess::flush();
+
+            return BranchAccess::serviceMap($this->companyId);
+        };
+
+        // Belum ada teknisi sama sekali -> Kantor Pusat.
+        $this->assertSame($this->b['ho'], $map()[$this->b['depok']]);
+
+        // Teknisi di PT B -> cabang PT B dilayani PT B, PT C tetap ke Kantor Pusat.
+        $tech = $this->role('Teknisi', 'teknisi', ['maintenance.view', 'maintenance.edit']);
+        $this->user($tech, 'ptb');
+        $this->assertSame($this->b['ptb'], $map()[$this->b['depok']]);
+        $this->assertSame($this->b['ptb'], $map()[$this->b['ptb']]);
+        $this->assertSame($this->b['ho'], $map()[$this->b['bandung']]);
+        $this->assertSame($this->b['ho'], $map()[$this->b['ho']]);
+
+        // "Teknisi cabang / PT ini sendiri" (form web & API) walau belum ada teknisi.
+        $service = app(\App\Services\Branch\BranchService::class);
+        $service->update($this->u['holding'], Branch::find($this->b['ptc']), ['branch_name' => 'PT C – Pusat', 'service_branch_id' => 'self']);
+        $this->assertSame($this->b['ptc'], (int) Branch::find($this->b['ptc'])->service_branch_id);
+        $this->assertSame($this->b['ptc'], $map()[$this->b['ptc']]);
+
+        $service->update($this->u['holding'], Branch::find($this->b['medan']), ['branch_name' => 'PT B – Medan', 'service_branch_id' => (string) $this->b['medan']]);
+        $this->assertSame($this->b['medan'], $map()[$this->b['medan']]);
+
+        Plan::where('plan_code', 'ENTERPRISE')->update(['max_branches' => null]);
+        $this->actingAs($this->u['holding']);
+        $new = $service->create($this->u['holding'], ['branch_name' => 'PT C – Bogor', 'parent_id' => $this->b['ptc'], 'service_branch_id' => 'self']);
+        $this->assertSame($new->id, (int) $new->fresh()->service_branch_id);
+
+        $this->as('holding');
+        $this->putJson('/api/v1/branches/' . $this->b['bandung'], ['branch_name' => 'PT C – Bandung', 'service_branch_id' => 'self'])->assertOk();
+        $this->assertSame($this->b['bandung'], (int) Branch::find($this->b['bandung'])->service_branch_id);
+    }
 }

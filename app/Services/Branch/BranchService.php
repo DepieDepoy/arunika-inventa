@@ -59,7 +59,7 @@ class BranchService
 
         $this->ensureNameFree($companyId, $data['branch_name'] ?? '');
 
-        return Branch::create([
+        $branch = Branch::create([
             'company_id' => $companyId,
             'branch_code' => CodeHelper::generateNumber('CB-', Branch::class, 'branch_code', $companyId),
             'branch_name' => trim((string) $data['branch_name']),
@@ -70,6 +70,15 @@ class BranchService
             'service_branch_id' => $this->serviceBranch($companyId, $data['service_branch_id'] ?? null),
             'status' => (int) ($data['status'] ?? 1),
         ] + $this->entityFields($user, $data));
+
+        // "Teknisi cabang/PT ini sendiri" saat cabang baru dibuat (id belum ada sebelumnya).
+        if (($data['service_branch_id'] ?? null) === 'self') {
+            $branch->forceFill(['service_branch_id' => $branch->id])->save();
+        }
+
+        BranchAccess::flush();
+
+        return $branch;
     }
 
     public function update(User $user, Branch $branch, array $data): Branch
@@ -91,6 +100,8 @@ class BranchService
             'service_branch_id' => $this->serviceBranch((int) $branch->company_id, $data['service_branch_id'] ?? null, $branch->id),
             'status' => $status,
         ] + $this->entityFields($user, $data, $branch));
+
+        BranchAccess::flush();
 
         return $branch;
     }
@@ -207,11 +218,16 @@ class BranchService
     }
 
     /**
-     * Cabang pelayan maintenance (harus cabang aktif di perusahaan yang sama, bukan dirinya).
+     * Cabang pelayan maintenance (cabang aktif di perusahaan yang sama).
+     * "self" / id cabang itu sendiri = ditangani teknisi cabang/PT itu sendiri.
      */
     protected function serviceBranch(int $companyId, mixed $id, ?int $selfId = null): ?int
     {
-        if (!$id || !is_numeric($id) || (int) $id === (int) $selfId) {
+        if ($id === 'self' || ($selfId && is_numeric($id) && (int) $id === (int) $selfId)) {
+            return $selfId; // cabang baru: diisi setelah dibuat
+        }
+
+        if (!$id || !is_numeric($id)) {
             return null;
         }
 
