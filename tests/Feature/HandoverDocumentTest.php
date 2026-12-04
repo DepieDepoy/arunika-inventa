@@ -162,6 +162,81 @@ class HandoverDocumentTest extends TestCase
         $this->get(route('handovers.print', $docs[0]->id))->assertOk()->assertSee('PT Boga Rasa')->assertSee('Proyektor')->assertSee('Printer');
     }
 
+    public function test_receiving_transfer_closes_bell_notification_and_links_bast(): void
+    {
+        $a = $this->asset($this->ho, 'Proyektor');
+        $service = app(BranchTransferService::class);
+        $this->actingAs($this->admin);
+        $transfer = $service->create($this->admin, $this->ho, $this->depok, [$a], null);
+
+        $incoming = fn () => DB::table('notifications')->where('notifiable_id', $this->depokAdmin->id)
+            ->where('data->type', 'branch_transfer')->where('data->action', 'sent')->first();
+        $this->assertNull($incoming()->read_at);
+
+        // Diproses lewat menu (tanpa klik lonceng) -> notifikasi ikut tertutup.
+        BranchAccess::flush();
+        $this->actingAs($this->depokAdmin);
+        $service->receive($this->depokAdmin, $transfer->fresh(), 'Gudang');
+        $this->assertNotNull($incoming()->read_at);
+        $this->assertStringContainsString('sudah diterima', json_decode($incoming()->data, true)['title']);
+
+        // Detail mutasi: tombol "Lihat BAST" (web) & handover.print_url (API).
+        $doc = HandoverDocument::where('branch_transfer_id', $transfer->id)->firstOrFail();
+        $this->get(route('branch-transfers.show', $transfer->id))->assertOk()->assertSee('Lihat BAST')->assertSee($doc->document_no);
+
+        \Laravel\Sanctum\Sanctum::actingAs($this->depokAdmin);
+        $url = $this->getJson('/api/v1/branch-transfers/' . $transfer->id)->assertOk()
+            ->assertJsonPath('data.transfer.handover.document_no', $doc->document_no)
+            ->json('data.transfer.handover.print_url');
+
+        // Tautan cetak bertanda tangan bisa dibuka tanpa login; tanpa tanda tangan ditolak.
+        auth()->forgetGuards();
+        $this->get($url)->assertOk()->assertSee('BERITA ACARA SERAH TERIMA ASET')->assertSee('Proyektor');
+        $this->get('/bast/' . $doc->id . '/print')->assertForbidden();
+    }
+
+    public function test_mobile_api_lists_and_confirms_bast(): void
+    {
+        $assetId = $this->asset($this->ho);
+        $this->actingAs($this->admin)->post(route('assets.assignment.assign', encryptId($assetId)), [
+            'user_id' => $this->employee->id, 'start_at' => today()->toDateString(), 'reason' => 'Karyawan baru',
+        ])->assertRedirect();
+        $doc = HandoverDocument::firstOrFail();
+
+        \Laravel\Sanctum\Sanctum::actingAs($this->employee);
+        $this->getJson('/api/v1/me')->assertOk()
+            ->assertJsonPath('data.features.handover_document', true)
+            ->assertJsonPath('data.features.pending_handovers', 1);
+
+        $this->getJson('/api/v1/handovers')->assertOk()
+            ->assertJsonPath('data.pending_count', 1)
+            ->assertJsonPath('data.can_view_all', false)
+            ->assertJsonPath('data.handovers.0.document_no', $doc->document_no)
+            ->assertJsonPath('data.handovers.0.can_confirm', true);
+
+        $this->getJson('/api/v1/handovers/' . $doc->id)->assertOk()
+            ->assertJsonPath('data.handover.items.0.serial_number', 'SN123')
+            ->assertJsonPath('data.handover.second_party.name', 'Budi Karyawan');
+        // Membuka detail = notifikasi BAST dibaca.
+        $this->assertNotNull(DB::table('notifications')->where('notifiable_id', $this->employee->id)->where('data->type', 'handover')->value('read_at'));
+
+        $this->postJson('/api/v1/handovers/' . $doc->id . '/confirm', ['note' => 'Lengkap'])->assertOk()
+            ->assertJsonPath('data.handover.status', 'confirmed')
+            ->assertJsonPath('data.handover.confirm_note', 'Lengkap');
+        $this->postJson('/api/v1/handovers/' . $doc->id . '/confirm')->assertStatus(422)->assertJsonPath('code', 'ALREADY_CONFIRMED');
+
+        // Pemberi (Pihak I) tidak bisa konfirmasi; karyawan lain tidak bisa melihat.
+        \Laravel\Sanctum\Sanctum::actingAs($this->admin);
+        $this->getJson('/api/v1/handovers?tab=all')->assertOk()->assertJsonPath('data.tab', 'all');
+        $other = $this->user(DB::table('roles')->where('role_code', 'karyawan')->value('id'), $this->ho, 'Lain');
+        \Laravel\Sanctum\Sanctum::actingAs($other);
+        $this->getJson('/api/v1/handovers/' . $doc->id)->assertNotFound();
+
+        // Paket tanpa fitur -> 403.
+        $this->subscribe('PROFESSIONAL');
+        $this->getJson('/api/v1/handovers')->assertStatus(403)->assertJsonPath('code', 'FEATURE_NOT_AVAILABLE');
+    }
+
     public function test_without_feature_no_bast_is_created(): void
     {
         $this->subscribe('PROFESSIONAL');

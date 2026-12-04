@@ -144,8 +144,37 @@ class HandoverService
                 'confirm_note' => filled($note) ? mb_substr(trim((string) $note), 0, 500) : null,
             ]);
 
+            \App\Support\NotificationCloser::markRead($user, 'handover', 'handover_id', (int) $locked->id);
+
             return $locked;
         });
+    }
+
+    /** BAST mutasi antar-cabang yang boleh dilihat user (pihak I/II atau pengelola aset). */
+    public function forTransfer(BranchTransfer $transfer, User $user): ?HandoverDocument
+    {
+        if (!$this->enabledFor((int) $transfer->company_id)) {
+            return null;
+        }
+
+        $doc = HandoverDocument::query()
+            ->where('company_id', $transfer->company_id)
+            ->where('branch_transfer_id', $transfer->id)
+            ->latest('id')
+            ->first();
+
+        return $doc && $this->canView($doc, $user) ? $doc : null;
+    }
+
+    /** Pihak I / II, atau pengelola aset (asset.edit) di cakupan cabangnya. */
+    public function canView(HandoverDocument $doc, User $user): bool
+    {
+        if ((int) $doc->company_id !== (int) $user->company_id) {
+            return false;
+        }
+
+        return in_array((int) $user->id, [(int) $doc->first_party_id, (int) $doc->second_party_id], true)
+            || ($user->hasPermission('asset.edit') && \App\Support\BranchAccess::canAccessBranch($doc->branch_id ? (int) $doc->branch_id : null, $user));
     }
 
     public function pendingCountFor(User $user): int

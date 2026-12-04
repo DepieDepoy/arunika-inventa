@@ -62,6 +62,11 @@ class AccountPresenter
             'pending_confirmations' => $has(\App\Support\PlanFeatures::MAINTENANCE_CONFIRMATION)
                 ? app(\App\Services\Maintenance\MaintenanceConfirmationService::class)->pendingCountFor($user)
                 : 0,
+            // BAST: menu Berita Acara & badge BAST yang menunggu konfirmasi user ini.
+            'handover_document' => $has(\App\Support\PlanFeatures::HANDOVER_DOCUMENT),
+            'pending_handovers' => $has(\App\Support\PlanFeatures::HANDOVER_DOCUMENT)
+                ? app(\App\Services\Asset\HandoverService::class)->pendingCountFor($user)
+                : 0,
         ];
     }
 

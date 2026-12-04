@@ -72,6 +72,27 @@ class HandoverController extends Controller
 
         abort_unless($model, 404);
 
+        \App\Support\NotificationCloser::markRead($user, 'handover', 'handover_id', (int) $model->id);
+
+        return $this->render($model);
+    }
+
+    /**
+     * Cetak dari aplikasi mobile: tautan bertanda tangan & berbatas waktu (print_url di API),
+     * dibuka di browser HP tanpa login web.
+     */
+    public function signedPrint(int $document): View
+    {
+        return $this->render(HandoverDocument::query()->findOrFail($document));
+    }
+
+    public static function signedPrintUrl(HandoverDocument $document): string
+    {
+        return \Illuminate\Support\Facades\URL::temporarySignedRoute('handovers.signed-print', now()->addMinutes(30), ['document' => $document->id]);
+    }
+
+    protected function render(HandoverDocument $model): View
+    {
         $company = \App\Models\Company::query()->find($model->company_id);
 
         return view('dashboard.handover.print', [

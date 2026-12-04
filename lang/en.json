@@ -2082,6 +2082,7 @@
     "Berita Acara (BAST)": "Handover (BAST)",
     "BAST dibuat otomatis saat aset diserahkan, dialihkan, dikembalikan, atau dimutasi antar-cabang. Penerima mengonfirmasi lewat tombol \"Saya terima\" (pengganti tanda tangan); dokumen bisa dicetak / disimpan PDF.": "Handover certificates are created automatically when assets are handed over, transferred, returned, or moved between branches. The recipient confirms with \"I received it\" (in place of a signature); documents can be printed / saved as PDF.",
     "BAST saya": "My certificates",
+    "Lihat BAST": "View certificate",
     ":p1 perlu konfirmasi": ":p1 need confirmation",
     "Semua BAST": "All certificates",
     "Cari nomor, nama, atau kode aset": "Search number, name, or asset code",

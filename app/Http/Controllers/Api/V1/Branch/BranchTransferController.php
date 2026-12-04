@@ -125,6 +125,9 @@ class BranchTransferController extends ApiController
             return $this->fail($e->getMessage(), $e->errorCode, $e->status);
         }
 
+        // Membuka detail = notifikasi mutasi ini dianggap sudah dibaca.
+        \App\Support\NotificationCloser::markRead($request->user(), \App\Services\Branch\BranchTransferNotifier::TYPE, 'branch_transfer_id', (int) $transfer->id);
+
         return $this->ok(['transfer' => $this->detail($transfer, $request)]);
     }
 
@@ -187,8 +190,12 @@ class BranchTransferController extends ApiController
     {
         $t->load(['fromBranch', 'toBranch', 'sender', 'receiver', 'canceller', 'items.asset.branch']);
 
+        $handover = app(\App\Services\Asset\HandoverService::class)->forTransfer($t, $request->user());
+
         return $this->present($t, $request->user()) + [
             'cancelled_by' => $t->canceller?->name,
+            // BAST mutasi (null bila fitur BAST tidak aktif / belum diterima).
+            'handover' => $handover ? \App\Http\Controllers\Api\V1\HandoverController::summary($handover, (int) $request->user()->id) : null,
             'items' => $t->items->map(fn (BranchTransferItem $i) => [
                 'id' => $i->id,
                 'asset_id' => $i->asset_id,

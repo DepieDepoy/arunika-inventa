@@ -37,7 +37,14 @@
             <h5 class="mb-1">{{ $transfer->transfer_no }} <span class="mt-chip {{ $chip[$transfer->status] ?? 'mute' }} ms-1">{{ $transfer->statusLabel() }}</span></h5>
             <small class="text-muted">{{ __(':p1 aset', ['p1' => $transfer->items->count()]) }}</small>
         </div>
-        <a href="{{ route('branch-transfers.index') }}" class="btn btn-outline-secondary">{{ __('Kembali') }}</a>
+        <div class="d-flex flex-wrap gap-2">
+            @if($handover ?? null)
+                <a href="{{ route('handovers.print', $handover->id) }}" target="_blank" rel="noopener" class="btn btn-outline-primary">
+                    <i class="bi bi-file-earmark-text me-1"></i> {{ __('Lihat BAST') }} <small class="opacity-75">{{ $handover->document_no }}</small>
+                </a>
+            @endif
+            <a href="{{ route('branch-transfers.index') }}" class="btn btn-outline-secondary">{{ __('Kembali') }}</a>
+        </div>
     </div>
     <div class="card-body">
         <div class="mt-route mb-4">

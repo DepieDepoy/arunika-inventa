@@ -18,3 +18,9 @@ Route::prefix('dashboard/handovers')
         Route::get('/{document}/print', [HandoverController::class, 'print'])->whereNumber('document')->name('print');
         Route::post('/{document}/confirm', [HandoverController::class, 'confirm'])->whereNumber('document')->name('confirm');
     });
+
+// Cetak BAST dari aplikasi mobile (tautan bertanda tangan 30 menit dari API, tanpa login web).
+Route::get('/bast/{document}/print', [HandoverController::class, 'signedPrint'])
+    ->whereNumber('document')
+    ->middleware(['signed', 'throttle:30,1'])
+    ->name('handovers.signed-print');

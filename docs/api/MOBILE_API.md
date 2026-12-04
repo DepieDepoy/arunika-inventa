@@ -7,6 +7,16 @@ Panduan integrasi aplikasi Flutter (Android & iOS) dengan backend Vasetra.
 - **Autentikasi**: Bearer token (Laravel Sanctum), header `Authorization: Bearer <token>`
 - **Koleksi Postman**: [`Vasetra-Mobile-API.postman_collection.json`](Vasetra-Mobile-API.postman_collection.json)
 
+> **Pembaruan 4 Des 2026** (aditif, aplikasi lama tetap jalan):
+> - Endpoint baru **BAST** (berita acara serah terima): daftar, detail, konfirmasi "Saya terima", dan `print_url`
+>   untuk cetak / simpan PDF. Lihat [3.20](#320-bast-berita-acara-serah-terima-).
+> - `GET /me` → `features.handover_document` & `features.pending_handovers` (badge).
+> - `GET /branch-transfers/{id}` → **`handover`** (BAST mutasi; `null` bila fitur tidak aktif / belum diterima).
+> - Notifikasi `type = handover` → `target.screen = handover` (`id` = BAST).
+> - Notifikasi tertutup otomatis: mutasi yang sudah **diterima / dibatalkan** menandai notifikasi "Mutasi aset masuk"
+>   milik semua penerima sebagai dibaca (judul diganti "… sudah diterima"). Membuka detail mutasi / BAST juga
+>   menandai notifikasinya dibaca. Aplikasi cukup memuat ulang `unread-count` setelah kembali dari layar detail.
+>
 > **Pembaruan 2 Des 2026 (b)** (aditif): pembelian paket kini dikenai **pajak (PPN, bawaan 11%, diatur dari Backoffice)** dan
 > bisa memakai **kode voucher** (persen / nominal). Pembelian tetap di web (`manage_url`); `GET /admin/subscription/payments`
 > menambah `subtotal_amount`, `voucher_code`, `voucher_discount`, `tax_name`, `tax_rate`, `tax_amount`.
@@ -293,6 +303,8 @@ Objek **`features`** (juga di `GET /me` & `/profile`) untuk menampilkan menu fit
 | `maintenance_confirmation` | Perusahaan mewajibkan konfirmasi pelapor → tampilkan menu **Konfirmasi Pekerjaan** |
 | `pending_approvals` | Badge menu **Persetujuan Saya** (tampilkan menu bila > 0 atau `approval_chain` aktif) |
 | `pending_confirmations` | Badge menu **Konfirmasi Pekerjaan** |
+| `handover_document` | Paket punya BAST → tampilkan menu **Berita Acara (BAST)** |
+| `pending_handovers` | Badge menu BAST (BAST yang menunggu konfirmasi user ini) |
 
 **POST /forgot-password**: body `{ "email": "…" }`. Respons selalu sukses (untuk keamanan). Halaman reset password ada di web.
 
@@ -338,7 +350,11 @@ Setiap notifikasi punya `target` untuk navigasi:
   "read_at": null, "created_at": "…" }
 ```
 
-Nilai `target.screen`: `calendar_event`, `calendar`, `maintenance_request`, `maintenance`, `asset`, `subscription`, atau `target: null`.
+Nilai `target.screen`: `calendar_event`, `calendar`, `maintenance_request`, `maintenance`, `asset`, `subscription`,
+`branch_transfer`, `asset_audit`, `handover` (BAST → `GET /handovers/{id}`), atau `target: null`.
+
+Notifikasi yang sudah ditindaklanjuti lewat menu (mis. mutasi sudah diterima admin lain, BAST sudah dikonfirmasi)
+otomatis menjadi **dibaca** di server. Setelah kembali dari layar detail, muat ulang `GET /notifications/unread-count`.
 
 **Navigasi kalender**: `target.screen = calendar_event` → ambil detail via `GET /calendar/events/{id}` lalu tampilkan
 detail event (bila 404 karena event sudah dihapus, tampilkan pesan lalu buka layar kalender).
@@ -651,6 +667,10 @@ mengubah role yang sedang dipakainya sendiri.
 
 Untuk dropdown di form aset tetap gunakan `/lookups/*` (lebih ringan, hanya data aktif).
 
+**Tambah cepat dari form aset**: bila user punya `category.create` / `subcategory.create` / `vendor.create`, tampilkan
+tombol **"+ Baru"** di samping dropdown; kirim `POST` di atas lalu pilih otomatis `data.category.id` / `data.sub_category.id` /
+`data.vendor.id` dari respons dan muat ulang `/lookups/*`.
+
 ### 3.12 Vasetra AI 💳
 
 | Method | Path | Body |
@@ -708,7 +728,7 @@ Unduhan berupa file biner (bukan JSON) — simpan lalu buka dengan `open_filex` 
 | GET | `/branch-transfers?status=sent\|received\|cancelled&q=&page=` | branch.transfer \| branch.receive | `data.transfers[]`, `data.counts`, `data.incoming_pending` (badge "perlu diterima") |
 | GET | `/branch-transfers/assets?branch_id=&q=&page=` | branch.transfer | Aset cabang asal yang bisa dikirim (belum dihapuskan & tidak sedang dalam mutasi lain) |
 | POST | `/branch-transfers` | branch.transfer | `from_branch_id`*, `to_branch_id`*, `asset_ids[]`* (1–200), `notes` → **201** |
-| GET | `/branch-transfers/{id}` | branch.transfer \| branch.receive | Detail + `items[]` + `can_receive` + `can_cancel` |
+| GET | `/branch-transfers/{id}` | branch.transfer \| branch.receive | Detail + `items[]` + `can_receive` + `can_cancel` + **`handover`** (BAST mutasi, format sama dengan daftar [3.20](#320-bast-berita-acara-serah-terima-); `null` bila fitur BAST tidak aktif / mutasi belum diterima) → tombol **Lihat BAST** membuka `handover.print_url` |
 | POST | `/branch-transfers/{id}/receive` | branch.receive | `location` (opsional, lokasi baru di cabang tujuan), `receive_notes` → `data.moved`, `data.skipped` |
 | POST | `/branch-transfers/{id}/cancel` | branch.transfer | Hanya selama `status = sent` |
 
@@ -889,6 +909,37 @@ Item: `id`, `request_type`, `description`, `asset` (`code`, `name`), `handler`, 
 - Tidak dijawab sampai `due_at` → otomatis `auto_confirmed` (cron per jam).
 - Sudah diputuskan → **422 `ALREADY_CONFIRMED`**. Paket tanpa fitur → **403 `FEATURE_NOT_AVAILABLE`**.
 
+### 3.20 BAST (berita acara serah terima) 🔐💳
+
+Fitur Enterprise `handover_document`, aktif bila `features.handover_document = true` (badge: `features.pending_handovers`).
+BAST dibuat otomatis oleh server saat aset diserahkan / dialihkan / dikembalikan, dan saat mutasi antar-cabang diterima.
+Penerima (Pihak II) mengonfirmasi dengan **Saya terima** (pengganti tanda tangan).
+
+| Method | Path | Body / Query |
+|---|---|---|
+| GET | `/handovers?tab=mine\|all&status=pending&search=&page=` | `mine` = BAST saya (Pihak I / II). `all` = semua di cakupan cabang (izin `asset.edit`, lihat `data.can_view_all`). `data.handovers[]`, `data.pending_count`, `data.tab` |
+| GET | `/handovers/{id}` | Detail + `items[]` (`code`, `name`, `category`, `brand`, `serial_number`, `condition`, `location`), `notes`, `confirm_note`, `confirmed_by` |
+| POST | `/handovers/{id}/confirm` | `note`? (≤ 500, mis. "goresan kecil di sisi kiri"). Hanya Pihak II → selain itu **403 `FORBIDDEN`**; sudah dikonfirmasi → **422 `ALREADY_CONFIRMED`** |
+
+Item daftar:
+
+```json
+{ "id": 7, "document_no": "BAST-202612-0003", "type": "assign", "type_label": "Serah terima aset",
+  "status": "pending", "status_label": "Menunggu konfirmasi", "entity_name": "PT Boga Rasa", "branch_name": "Depok",
+  "first_party": { "id": 3, "name": "Rina", "title": "GA Supervisor" },
+  "second_party": { "id": 9, "name": "Budi", "title": null },
+  "items_count": 1, "first_item": "Laptop Dell", "handed_at": "…", "confirmed_at": null,
+  "branch_transfer_id": null, "can_confirm": true,
+  "print_url": "https://vasetra.com/bast/7/print?expires=…&signature=…" }
+```
+
+- `type`: `assign` (serah terima), `transfer` (pengalihan), `return` (pengembalian), `branch_transfer` (mutasi antar-cabang).
+- **Cetak / PDF**: buka `print_url` di browser HP (`url_launcher`, mode external). Halaman A4 dengan kop PT dan tombol
+  "Cetak / simpan PDF". Tautan berlaku **30 menit**, jadi ambil ulang detail bila sudah lama, jangan disimpan.
+- Pengembalian otomatis karena mutasi (pemegang lama dilepas) tidak dibuatkan BAST tersendiri; tercatat di riwayat aset
+  dan BAST mutasinya.
+- Paket tanpa fitur → **403 `FEATURE_NOT_AVAILABLE`**.
+
 ---
 
 ## 4. Langganan & pembayaran di aplikasi
@@ -983,6 +1034,11 @@ Urutan yang disarankan (semua endpoint sudah tersedia di server):
    Jangan menebak dari `branch_restricted` (admin PT juga `true`).
 9. **Profil**: tampilkan `user.position` (jabatan, level, departemen, atasan) bila tidak null.
 10. **Beranda**: grafik hanya bila `company_stats = true`.
+11. **BAST** ([3.20](#320-bast-berita-acara-serah-terima-)): menu bila `features.handover_document`, badge `pending_handovers`;
+    daftar (tab Saya / Semua), detail + tombol **Saya terima** (catatan opsional) + **Cetak / PDF** (`print_url`).
+    Notifikasi `target.screen = handover` membuka detail. Di detail mutasi tampilkan tombol **Lihat BAST** bila `handover` tidak null.
+12. **Kategori, subkategori & vendor** ([3.11](#311-kategori-subkategori--vendor-)): menu kelola (daftar, tambah, ubah,
+    hapus, sesuai izin) + tombol **"+ Baru"** di form aset.
 
 ### Fitur web yang belum punya API (menyusul)
 
@@ -990,6 +1046,4 @@ Sudah ada di dashboard web, endpoint mobile belum dibuat:
 
 - **QR Keluhan** (`public_complaint`): halaman publik `/lapor/{token}` sudah bisa dibuka dari HP tanpa aplikasi.
   Daftar & tindak lanjut laporan untuk petugas belum ada di API.
-- **BAST** (`handover_document`): notifikasi `type = handover`. Konfirmasi "Saya terima" dan cetak belum ada di API
-  (sementara arahkan ke web `/dashboard/handovers`).
 - **Aset kelompok** (`asset_group`): kolom `quantity` & `unit` belum ikut di respons aset.

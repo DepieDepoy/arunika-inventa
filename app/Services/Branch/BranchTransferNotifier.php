@@ -5,6 +5,7 @@ namespace App\Services\Branch;
 use App\Models\BranchTransfer;
 use App\Models\User;
 use App\Notifications\GlobalNotification;
+use App\Support\NotificationCloser;
 use App\Support\NotificationText;
 use Illuminate\Support\Collection;
 use Throwable;
@@ -46,6 +47,14 @@ class BranchTransferNotifier
         $this->safely(function () use ($transfer) {
             $transfer->loadMissing(['toBranch', 'sender', 'receiver']);
 
+            // Notifikasi "Mutasi aset masuk" milik semua penerima ditutup (sudah diproses).
+            NotificationCloser::close(self::TYPE, 'branch_transfer_id', (int) $transfer->id, ['sent'],
+                NotificationText::make('Mutasi :no sudah diterima', ['no' => $transfer->transfer_no]),
+                NotificationText::make('Sudah diterima oleh :name di :to. Tidak perlu tindakan lagi.', [
+                    'name' => $transfer->receiver?->name ?? 'Pengguna',
+                    'to' => $transfer->toBranch?->branch_name,
+                ]));
+
             if (!$transfer->sender || (int) $transfer->sent_by === (int) $transfer->received_by) {
                 return;
             }
@@ -66,6 +75,9 @@ class BranchTransferNotifier
     {
         $this->safely(function () use ($transfer) {
             $transfer->loadMissing(['fromBranch']);
+
+            // Notifikasi "Mutasi aset masuk" sebelumnya tidak perlu ditindaklanjuti lagi.
+            NotificationCloser::close(self::TYPE, 'branch_transfer_id', (int) $transfer->id, ['sent']);
 
             foreach ($this->receivers($transfer) as $user) {
                 $user->notify($this->make(

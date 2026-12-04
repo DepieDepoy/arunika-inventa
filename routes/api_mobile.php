@@ -282,6 +282,16 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
                 });
             });
 
+            // BAST — berita acara serah terima (fitur Enterprise handover_document).
+            Route::prefix('handovers')->name('handovers.')
+                ->middleware('feature:handover_document')
+                ->group(function () {
+                    $c = \App\Http\Controllers\Api\V1\HandoverController::class;
+                    Route::get('/', [$c, 'index'])->name('index');
+                    Route::get('/{id}', [$c, 'show'])->whereNumber('id')->name('show');
+                    Route::post('/{id}/confirm', [$c, 'confirm'])->whereNumber('id')->middleware('throttle:30,1')->name('confirm');
+                });
+
             // Konfirmasi pelapor atas hasil perbaikan (fitur Enterprise).
             Route::prefix('maintenance-confirmations')->name('maintenance-confirmations.')
                 ->middleware('feature:maintenance_confirmation')

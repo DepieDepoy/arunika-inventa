@@ -146,8 +146,12 @@ class BranchTransferController extends Controller
 
         $transfer->load(['fromBranch', 'toBranch', 'sender', 'receiver', 'canceller', 'items.asset.branch']);
 
+        // Membuka detail = notifikasi mutasi ini dianggap sudah dibaca.
+        \App\Support\NotificationCloser::markRead($user, \App\Services\Branch\BranchTransferNotifier::TYPE, 'branch_transfer_id', (int) $transfer->id);
+
         return view('dashboard.branch-transfer.show', [
             'transfer' => $transfer,
+            'handover' => app(\App\Services\Asset\HandoverService::class)->forTransfer($transfer, $user),
             'canReceive' => $this->transfers->canReceive($user, $transfer),
             'canCancel' => $this->transfers->canCancel($user, $transfer),
         ]);

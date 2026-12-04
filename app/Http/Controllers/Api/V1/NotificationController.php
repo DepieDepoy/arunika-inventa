@@ -125,6 +125,11 @@ class NotificationController extends ApiController
             return ['screen' => 'asset_audit', 'id' => (int) $data['asset_audit_id']];
         }
 
+        // BAST (berita acara serah terima) -> GET /handovers/{id}.
+        if ($type === 'handover' && !empty($data['handover_id'])) {
+            return ['screen' => 'handover', 'id' => (int) $data['handover_id']];
+        }
+
         if (!empty($data['branch_transfer_id'])) {
             return ['screen' => 'branch_transfer', 'id' => (int) $data['branch_transfer_id']];
         }
