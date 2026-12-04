@@ -67,6 +67,19 @@ class AssetDisposalRequest extends Model
         return $this->belongsTo(AssetDisposal::class, 'asset_disposal_id');
     }
 
+    /**
+     * Multi-PT / cabang: hanya pengajuan atas aset di cabang yang boleh diakses user
+     * (plus pengajuannya sendiri). User kantor pusat: semua.
+     */
+    public function scopeVisibleTo(Builder $query, User $user): Builder
+    {
+        $branches = \App\Support\BranchAccess::accessibleBranchIds($user);
+
+        return $query->when($branches !== null, fn ($q) => $q->where(fn ($w) => $w
+            ->whereIn('asset_id', \Illuminate\Support\Facades\DB::table('assets')->whereIn('branch_id', $branches ?: [0])->select('id'))
+            ->orWhere('requested_by', $user->id)));
+    }
+
     public function scopePending(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_PENDING);

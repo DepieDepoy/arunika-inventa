@@ -629,8 +629,11 @@
                                 $menuUser = auth()->user();
                                 $menuAssetRequestOn = (bool) $menuUser->company?->requiresAssetApproval()
                                     || \App\Models\AssetRequest::query()->where('company_id', $menuUser->company_id)->exists();
+                                // Hanya permintaan di cakupan cabang / PT user (sama dengan daftar Permintaan Aset).
+                                $menuAssetRequestBranches = \App\Support\BranchAccess::accessibleBranchIds($menuUser);
                                 $menuPendingAssetRequests = $menuAssetRequestOn && $menuUser->hasPermission('asset.request_approve')
                                     ? \App\Models\AssetRequest::query()->where('company_id', $menuUser->company_id)->pending()->where('requested_by', '!=', $menuUser->id)
+                                        ->when($menuAssetRequestBranches !== null, fn ($q) => $q->whereIn('branch_id', $menuAssetRequestBranches))
                                         ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('approval_steps')->whereColumn('approval_steps.approvable_id', 'asset_requests.id')->where('approval_steps.approvable_type', (new \App\Models\AssetRequest())->getMorphClass()))
                                         ->count()
                                     : 0;

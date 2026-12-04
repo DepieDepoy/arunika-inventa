@@ -237,6 +237,45 @@ class HandoverDocumentTest extends TestCase
         $this->getJson('/api/v1/handovers')->assertStatus(403)->assertJsonPath('code', 'FEATURE_NOT_AVAILABLE');
     }
 
+    public function test_data_before_feature_activation_gets_bast(): void
+    {
+        // Fitur BAST belum aktif: mutasi & serah terima terjadi tanpa BAST.
+        $this->subscribe('PROFESSIONAL');
+        $a = $this->asset($this->ho, 'Proyektor');
+        $b = $this->asset($this->ho, 'Printer');
+        $held = $this->asset($this->ho, 'Laptop Lama');
+        $service = app(BranchTransferService::class);
+        $this->actingAs($this->admin);
+        $t1 = $service->create($this->admin, $this->ho, $this->depok, [$a], null);
+        $t2 = $service->create($this->admin, $this->ho, $this->depok, [$b], null);
+        BranchAccess::flush();
+        $this->actingAs($this->depokAdmin);
+        $service->receive($this->depokAdmin, $t1->fresh(), null);
+        $service->receive($this->depokAdmin, $t2->fresh(), null);
+        AssetAssignment::create(['asset_id' => $held, 'user_id' => $this->employee->id, 'start_at' => now()->subMonth(), 'assignment_type' => 'assign', 'created_by' => $this->admin->id]);
+        $this->assertSame(0, HandoverDocument::count());
+
+        // BAST diaktifkan.
+        $this->subscribe('ENTERPRISE');
+
+        // Membuka detail mutasi lama langsung membuat BAST-nya.
+        $this->get(route('branch-transfers.show', $t1->id))->assertOk()->assertSee('Lihat BAST');
+        $this->assertSame(1, HandoverDocument::where('branch_transfer_id', $t1->id)->count());
+
+        // Sisanya lewat perintah, tanpa notifikasi; aman dijalankan ulang.
+        $notifications = DB::table('notifications')->count();
+        $this->artisan('bast:backfill', ['company' => $this->companyId])
+            ->expectsOutputToContain('1 BAST mutasi & 1 BAST serah terima')->assertSuccessful();
+        $this->artisan('bast:backfill')->expectsOutputToContain('0 BAST mutasi & 0 BAST serah terima')->assertSuccessful();
+        $this->assertSame($notifications, DB::table('notifications')->count());
+
+        $this->assertSame('confirmed', HandoverDocument::where('branch_transfer_id', $t2->id)->value('status'));
+        $assign = HandoverDocument::where('type', 'assign')->firstOrFail();
+        $this->assertSame('pending', $assign->status);
+        $this->assertSame('Budi Karyawan', $assign->second_party_name);
+        $this->assertSame('Laptop Lama', $assign->items[0]['name']);
+    }
+
     public function test_without_feature_no_bast_is_created(): void
     {
         $this->subscribe('PROFESSIONAL');

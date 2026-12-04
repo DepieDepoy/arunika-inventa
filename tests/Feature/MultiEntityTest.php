@@ -231,6 +231,29 @@ class MultiEntityTest extends TestCase
         $this->assertNotContains($other, $ids);
     }
 
+    public function test_asset_request_menu_badge_only_counts_own_pt(): void
+    {
+        // Permintaan aset di Kantor Pusat (holding), menunggu persetujuan biasa.
+        DB::table('asset_requests')->insert([
+            'company_id' => $this->companyId, 'branch_id' => $this->b['ho'], 'request_no' => 'PA-1', 'item_name' => 'Laptop',
+            'quantity' => 1, 'estimated_price' => 1000000, 'reason' => 'Karyawan baru di pusat', 'status' => 'pending',
+            'requested_by' => $this->u['holding']->id, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $badge = 'asset-requests?status=pending';
+
+        // Admin PT C & cabang PT B: tidak melihat badge permintaan holding.
+        $this->actingAs($this->u['ptc'])->get(route('handovers.index'))->assertOk()->assertDontSee($badge, false);
+        $this->actingAs($this->u['ptc'])->get(route('asset-requests.index', ['status' => 'all']))->assertOk()->assertDontSee('PA-1');
+        BranchAccess::flush();
+        $this->actingAs($this->u['depok'])->get(route('handovers.index'))->assertOk()->assertDontSee($badge, false);
+
+        // Admin holding lain melihat badge.
+        BranchAccess::flush();
+        $other = $this->user($this->adminRole, 'ho', 'Admin Holding 2');
+        $this->actingAs($other)->get(route('handovers.index'))->assertOk()->assertSee($badge, false);
+        $this->actingAs($other)->get(route('asset-requests.index'))->assertOk()->assertSee('PA-1');
+    }
+
     public function test_without_enterprise_feature_pt_admin_is_a_normal_branch_admin(): void
     {
         $this->subscribe('PROFESSIONAL');

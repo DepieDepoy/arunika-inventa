@@ -16,6 +16,10 @@ Panduan integrasi aplikasi Flutter (Android & iOS) dengan backend Vasetra.
 > - Notifikasi tertutup otomatis: mutasi yang sudah **diterima / dibatalkan** menandai notifikasi "Mutasi aset masuk"
 >   milik semua penerima sebagai dibaca (judul diganti "… sudah diterima"). Membuka detail mutasi / BAST juga
 >   menandai notifikasinya dibaca. Aplikasi cukup memuat ulang `unread-count` setelah kembali dari layar detail.
+> - Multi-PT: menyetujui / menolak **penghapusan aset** (`/approvals/disposal/{id}/…`) kini dibatasi cakupan cabang / PT
+>   user (di luar cakupan → 404), sama dengan daftar di web.
+> - Mutasi lama (diterima sebelum BAST aktif) otomatis dibuatkan BAST saat detailnya dibuka; data lain lewat
+>   `php artisan bast:backfill` di server.
 >
 > **Pembaruan 2 Des 2026 (b)** (aditif): pembelian paket kini dikenai **pajak (PPN, bawaan 11%, diatur dari Backoffice)** dan
 > bisa memakai **kode voucher** (persen / nominal). Pembelian tetap di web (`manage_url`); `GET /admin/subscription/payments`

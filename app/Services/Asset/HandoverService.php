@@ -32,6 +32,9 @@ class HandoverService
     /** Dimatikan sementara saat proses massal yang sudah membuat BAST sendiri (mutasi). */
     public static bool $suspended = false;
 
+    /** Backfill data lama: BAST dibuat tanpa notifikasi lonceng/push. */
+    public static bool $quiet = false;
+
     public function enabledFor(?int $companyId): bool
     {
         return $companyId && PlanFeatures::has($companyId, PlanFeatures::HANDOVER_DOCUMENT);
@@ -68,7 +71,7 @@ class HandoverService
                 'confirmed_by' => $confirmed ? ($second?->id ?? $officer?->id) : null,
             ]);
 
-            if ($document->isPending()) {
+            if ($document->isPending() && !self::$quiet) {
                 $this->notifyRecipient($document);
             }
 
@@ -163,7 +166,60 @@ class HandoverService
             ->latest('id')
             ->first();
 
+        // Mutasi yang diterima sebelum fitur BAST aktif: dibuat saat detailnya dibuka.
+        if (!$doc && $transfer->status === BranchTransfer::STATUS_RECEIVED && ($receiver = User::query()->find($transfer->received_by))) {
+            $doc = $this->fromBranchTransfer($transfer, $receiver);
+        }
+
         return $doc && $this->canView($doc, $user) ? $doc : null;
+    }
+
+    /**
+     * Data sebelum fitur BAST aktif (php artisan bast:backfill):
+     *  - mutasi antar-cabang yang sudah diterima  -> BAST mutasi (terkonfirmasi);
+     *  - aset yang masih dipegang karyawan          -> BAST serah terima (menunggu konfirmasi karyawan).
+     * Tanpa notifikasi; yang sudah punya BAST dilewati.
+     *
+     * @return array{transfers:int, assignments:int}
+     */
+    public function backfill(int $companyId): array
+    {
+        if (!$this->enabledFor($companyId)) {
+            return ['transfers' => 0, 'assignments' => 0];
+        }
+
+        $done = ['transfers' => 0, 'assignments' => 0];
+        self::$quiet = true;
+
+        try {
+            BranchTransfer::query()->withoutGlobalScopes()
+                ->where('company_id', $companyId)
+                ->where('status', BranchTransfer::STATUS_RECEIVED)
+                ->whereNotIn('id', HandoverDocument::query()->where('company_id', $companyId)->whereNotNull('branch_transfer_id')->select('branch_transfer_id'))
+                ->orderBy('id')
+                ->each(function (BranchTransfer $t) use (&$done) {
+                    $receiver = User::query()->find($t->received_by);
+                    if ($receiver && $this->fromBranchTransfer($t, $receiver)) {
+                        $done['transfers']++;
+                    }
+                });
+
+            AssetAssignment::query()->withoutGlobalScopes()
+                ->whereNull('end_at')
+                ->whereIn('assignment_type', ['assign', 'transfer'])
+                ->whereIn('asset_id', DB::table('assets')->where('company_id', $companyId)->whereNull('deleted_at')->select('id'))
+                ->whereNotIn('id', HandoverDocument::query()->where('company_id', $companyId)->whereNotNull('asset_assignment_id')->select('asset_assignment_id'))
+                ->orderBy('id')
+                ->each(function (AssetAssignment $a) use (&$done) {
+                    if ($this->fromAssignment($a)) {
+                        $done['assignments']++;
+                    }
+                });
+        } finally {
+            self::$quiet = false;
+        }
+
+        return $done;
     }
 
     /** Pihak I / II, atau pengelola aset (asset.edit) di cakupan cabangnya. */

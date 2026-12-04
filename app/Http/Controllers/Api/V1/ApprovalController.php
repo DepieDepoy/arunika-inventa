@@ -133,7 +133,9 @@ class ApprovalController extends ApiController
         try {
             if ($kind === 'disposal') {
                 $model = AssetDisposalRequest::query()->withoutGlobalScopes()->where('company_id', $user->company_id)->findOrFail($id);
-                $this->ensureVisible($user, $model, fn () => $user->hasPermission('asset.dispose_approve'));
+                // Multi-PT / cabang: hanya pengajuan atas aset di cakupan user.
+                $this->ensureVisible($user, $model, fn () => $user->hasPermission('asset.dispose_approve')
+                    && AssetDisposalRequest::query()->whereKey($model->id)->visibleTo($user)->exists());
 
                 if (!$approve) {
                     $this->lifecycle->rejectDisposalRequest($model, $user, $note);
