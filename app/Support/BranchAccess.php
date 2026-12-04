@@ -295,7 +295,7 @@ final class BranchAccess
         $hq = self::headOffice($companyId);
 
         return Branch::query()->where('company_id', $companyId)
-            ->where(fn ($q) => $q->where('is_entity', true)->orWhereKey($hq->id))
+            ->where(fn ($q) => $q->where('is_entity', true)->orWhere('id', $hq->id))
             ->when($scope !== null, fn ($q) => $q->whereKey($scope))
             ->orderByDesc('is_head_office')->orderBy('branch_name')
             ->get()
