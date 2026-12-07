@@ -1160,6 +1160,11 @@
                                 </div>
                             </div>
                             <div class="col-auto text-end">
+                                {{-- Harga coret sebelum voucher (muncul bila voucher dipakai). --}}
+                                <div class="d-none" id="subscriptionTotalOriginalWrap">
+                                    <del class="text-muted fw-semibold" id="subscriptionTotalOriginal"></del>
+                                    <span class="badge bg-success-subtle text-success ms-1" id="subscriptionTotalSaving"></span>
+                                </div>
                                 <div class="fs-3 fw-bold text-primary" id="subscriptionTotalPrice">
                                     {{ __('Rp0') }}
                                 </div>
@@ -1709,6 +1714,16 @@ document.addEventListener('DOMContentLoaded', function () {
 
         document.getElementById('subscriptionTotalPrice').textContent =
             rupiah(bill.total);
+
+        // Harga coret: total tanpa voucher (termasuk pajak), tampil bila ada potongan.
+        const originalWrap = document.getElementById('subscriptionTotalOriginalWrap');
+        if (originalWrap) {
+            const originalTotal = bill.subtotal + (vsBilling.taxRate > 0 ? Math.round(bill.subtotal * vsBilling.taxRate / 100) : 0);
+            const hasDiscount = plan && bill.discount > 0;
+            originalWrap.classList.toggle('d-none', !hasDiscount);
+            document.getElementById('subscriptionTotalOriginal').textContent = hasDiscount ? rupiah(originalTotal) : '';
+            document.getElementById('subscriptionTotalSaving').textContent = hasDiscount ? 'Hemat ' + rupiah(originalTotal - bill.total) : '';
+        }
 
         document.getElementById('subscriptionTotalPeriod').textContent =
             yearly
