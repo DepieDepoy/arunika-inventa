@@ -266,8 +266,9 @@
             'deny' => 'Ditolak',
         ];
 
-        $paymentStatusLabel = $statusLabels[$paymentStatus]
-            ?? ucfirst($paymentStatus);
+        $paymentStatusLabel = isset($statusLabels[$paymentStatus])
+            ? __($statusLabels[$paymentStatus])
+            : ucfirst($paymentStatus);
 
         $cycle = $payment->billing_cycle
             ?? $subscription?->billing_cycle
