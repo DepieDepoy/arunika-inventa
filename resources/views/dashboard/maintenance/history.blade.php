@@ -14,10 +14,6 @@
         z-index: 99999 !important;
     }
 
-    .table-responsive {
-        overflow: visible !important;
-    }
-
     .dropdown-menu {
         z-index: 99999 !important;
     }

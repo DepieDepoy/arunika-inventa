@@ -91,7 +91,7 @@
                     <tbody>
                         @foreach($branches as $b)
                             <tr>
-                                <td>
+                                <td class="td-wide">
                                     <div style="padding-left: {{ $multiEntity ? (int) ($b->tree_depth ?? 0) * 22 : 0 }}px">
                                         <div class="fw-bold text-dark">
                                             @if($multiEntity && ($b->tree_depth ?? 0) > 0)<span class="text-muted me-1">└</span>@endif{{ $b->branch_name }}
@@ -107,7 +107,7 @@
                                     </div>
                                 </td>
                                 <td>{{ $b->branch_code }}</td>
-                                <td class="text-muted" style="max-width:260px">{{ $b->address ?: '—' }}</td>
+                                <td class="text-muted td-long-text">{{ $b->address ?: '—' }}</td>
                                 <td>
                                     <div>{{ $b->pic_name ?: '—' }}</div>
                                     <small class="text-muted">{{ $b->phone }}</small>

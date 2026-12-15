@@ -658,3 +658,40 @@ table.dataTable tbody tr:hover{
     margin-left: 8px !important;
     flex: 0 0 28px !important;
 }
+/* =========================
+   TABEL RAPI (semua halaman dashboard)
+   - Teks panjang (alamat, keterangan, nama) turun baris di dalam selnya,
+     tidak menimpa kolom sebelah (tema bawaan memaksa nowrap di semua td).
+   - Tabel yang lebih lebar dari kartu digulung di dalam kartu,
+     tidak keluar jalur saat menu samping terbuka.
+=========================*/
+.table-responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.table tbody td {
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+
+.table tbody td .badge,
+.table tbody td .btn,
+.table tbody td:last-child:has(.btn, form) {
+    white-space: nowrap;
+}
+
+/* Kolom teks tidak diperas terlalu sempit: lebih baik tabel digulung ke samping. */
+.table tbody td:not(:first-child):not(.text-center):not(.text-end) {
+    min-width: 130px;
+}
+
+/* Kolom isi panjang (alamat, keterangan) & kolom nama yang perlu sedikit lebih lebar. */
+.table tbody td.td-long-text {
+    min-width: 220px !important;
+    max-width: 320px;
+}
+
+.table tbody td.td-wide {
+    min-width: 180px !important;
+}
